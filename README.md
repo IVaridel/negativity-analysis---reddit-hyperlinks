@@ -20,7 +20,7 @@ Does moderation work, and what is its effect ?
 
 | **Timeline** | **Organization** |
 |--------------|------------------|
-| 13/11/2026   |
+| 13/11/2026   | 
 | 20/11/2026   |
 | 27/11/2026   |
 | 04/12/2026   |
