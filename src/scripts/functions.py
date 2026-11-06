@@ -78,7 +78,7 @@ MODERATION_EVENTS = {
     "Revenge-porn ban":                  "2015-02-24",  # verify; sources say Feb 2015
     "Anti-harassment policy announced":  "2015-05-14",
     "FPH + 4 subs banned":               "2015-06-10",
-    "Victoria Taylor fired":             "2015-07-02",
+    #"Victoria Taylor fired":             "2015-07-02",
     "Blackout (mods privatise subs)":    "2015-07-03",  # verify; roughly July 2-3
     #"Pao apologises":                    "2015-07-06",
     "Pao resigns, Huffman CEO":          "2015-07-10",
@@ -136,7 +136,7 @@ def duplicate_report(links: pd.DataFrame) -> pd.Series:
             "total rows": len(links),
             "total unique posts": len(by_post),
             "extra copies of fully duplicated rows": links.duplicated().sum(),
-            "posts with more than one row": multi.sum(),
+            "posts with multiple rows": multi.sum(),
             "rows belonging to those posts": by_post.loc[multi, "n_rows"].sum(),
             "posts with conflicting link sentiments": (by_post["n_sentiments"] > 1).sum(),
             "posts appearing in both title and body": (by_post["n_locations"] > 1).sum(),
@@ -161,7 +161,7 @@ def fuse_og_datasets(links1: pd.DataFrame, links2: pd.DataFrame) -> pd.DataFrame
 
 def remove_low_activity(
     links: pd.DataFrame,
-    minimum: float = 1,
+    period_minimum: float = 1,
     period: str = "W",
     direction: str = "both",       # "out", "in", or "both" (out + in added)
     endpoints: str = "both",       # "source", "target", or "both" must be active
@@ -196,7 +196,7 @@ def remove_low_activity(
         activity = out_counts.add(in_counts, fill_value=0)
 
     if mode == "per_period":
-        active = activity[activity >= minimum].index           # (subreddit, period) pairs
+        active = activity[activity >= period_minimum].index           # (subreddit, period) pairs
         src_ok = pd.MultiIndex.from_arrays([src, per]).isin(active)
         tgt_ok = pd.MultiIndex.from_arrays([tgt, per]).isin(active)
     else:
@@ -207,7 +207,7 @@ def remove_low_activity(
             # subreddits x periods matrix with 0 for empty periods, then the row median
             grid = activity.unstack("period").reindex(columns=all_periods, fill_value=0).fillna(0)
             typical = grid.median(axis=1)
-        active = typical.index[typical >= minimum]              # subreddits
+        active = typical.index[typical >= period_minimum]              # subreddits
         valid = per.notna().to_numpy()                          # same NaT handling as above
         src_ok = src.isin(active).to_numpy() & valid
         tgt_ok = tgt.isin(active).to_numpy() & valid
@@ -227,12 +227,61 @@ def sentiment_balance(links: pd.DataFrame) -> pd.DataFrame:
     counts = links["LINK_SENTIMENT"].value_counts().sort_index()
     return pd.DataFrame({"links": counts, "share": (counts / counts.sum()).round(4)})
 
+def subreddit_table(links: pd.DataFrame) -> pd.DataFrame:
+    """One row per subreddit: links sent/received, negative/neutral-positive counts and shares (%)."""
+    neg = links["LINK_SENTIMENT"].eq(-1)
+    t = pd.concat(
+        {
+            "out": links.groupby("SOURCE_SUBREDDIT", observed=True).size(),
+            "in": links.groupby("TARGET_SUBREDDIT", observed=True).size(),
+            "neg_out": links[neg].groupby("SOURCE_SUBREDDIT", observed=True).size(),
+            "neg_in": links[neg].groupby("TARGET_SUBREDDIT", observed=True).size(),
+        },
+        axis=1,
+    ).fillna(0).astype(int)
+    t.index.name = "subreddit"
 
-def top_subreddits(links: pd.DataFrame, col: str = "SOURCE_SUBREDDIT", n: int = 15, stat: str = "links") -> pd.DataFrame:
-    """Most frequent sources/targets, with their share of negative links."""
-    g = links.groupby(col, observed=True)["LINK_SENTIMENT"]
-    out = pd.DataFrame({"links": g.size(), "neg_share": g.apply(lambda s: (s == -1).mean() * 100)})
-    return out.sort_values(stat, ascending=False).head(n).round(3)
+    t["total"] = t["out"] + t["in"]
+    t["pos_out"] = t["out"] - t["neg_out"]
+    t["pos_in"] = t["in"] - t["neg_in"]
+    for name, num, den in [
+        ("neg_out_share", "neg_out", "out"), ("neg_in_share", "neg_in", "in"),
+        ("pos_out_share", "pos_out", "out"), ("pos_in_share", "pos_in", "in"),
+    ]:
+        t[name] = 100 * t[num] / t[den].where(t[den] > 0)   # NaN if it never sent/received
+    return t
+
+def _base_column(stat: str) -> str:
+    """Which link count a stat is measured over (used for the min_links filter)."""
+    if stat == "total":
+        return "total"
+    return "in" if stat == "in" or "_in" in stat else "out"
+
+
+def top_sentiment_subreddits(
+    links: pd.DataFrame,
+    n: int = 15,
+    stat: str = "neg_out_share",
+    min_links: int = 20,
+    ascending: bool = False,
+) -> pd.DataFrame:
+    """Top n subreddits by `stat` (e.g. 'neg_out_share', 'neg_in_share', 'pos_out_share',
+    'pos_in_share', or a count such as 'neg_out'), with sent/received totals alongside.
+    Subreddits with fewer than `min_links` links in the stat's direction are excluded."""
+    t = subreddit_table(links)
+    if stat not in t.columns:
+        raise ValueError(f"stat must be one of {list(t.columns)}")
+    t = t[t[_base_column(stat)] >= min_links]
+    return t.sort_values(stat, ascending=ascending).head(n).round(3)
+
+
+def top_active_subreddits(
+    links: pd.DataFrame, n: int = 15, stat: str = "total"
+) -> pd.DataFrame:
+    """Top n subreddits by link count: 'out' (sent), 'in' (received) or 'total'."""
+    if stat not in {"out", "in", "total"}:
+        raise ValueError("stat must be 'out', 'in' or 'total'")
+    return subreddit_table(links).sort_values(stat, ascending=False).head(n)
 
 def degree_table(links: pd.DataFrame) -> pd.DataFrame:
     """Out/in link counts per subreddit, and negative out/in counts."""
@@ -254,15 +303,16 @@ def period_counts(links: pd.DataFrame, period: str = "W") -> pd.DataFrame:
     return out
 
 ### to change --> param: get median in + out links per weeks or as it is now
-def activity_thresholds(links: pd.DataFrame, minimums=(1, 2, 3, 5, 10)) -> pd.DataFrame:
-    """How many (source subreddit, week) cells have at least m outgoing links?
-
-    Directly shows how much data survives a minimum-activity rule.
-    """
+def activity_thresholds(links: pd.DataFrame, thresholds=1, direction: str = "out") -> pd.DataFrame:
+    """For each m: how many (subreddit, week) cells have at least m outgoing/incoming links?"""
+    if direction not in {"out", "in"}:
+        raise ValueError("direction must be 'out' or 'in'")
+    col = "SOURCE_SUBREDDIT" if direction == "out" else "TARGET_SUBREDDIT"
     week = links["TIMESTAMP"].dt.to_period("W")
-    cells = links.groupby(["SOURCE_SUBREDDIT", week], observed=True).size()
+    cells = links.groupby([links[col], week], observed=True).size()
+
     rows = []
-    for m in minimums:
+    for m in np.atleast_1d(thresholds):
         keep = cells >= m
         rows.append(
             {
@@ -275,6 +325,8 @@ def activity_thresholds(links: pd.DataFrame, minimums=(1, 2, 3, 5, 10)) -> pd.Da
             }
         )
     return pd.DataFrame(rows)
+
+
 
 
 
@@ -300,11 +352,19 @@ def property_sentiment_gap(props: pd.DataFrame, sentiment: pd.Series, top: int =
 # Correlation
 # --------------------------------------------------------------------------
 
-def size_vs_negativity(links: pd.DataFrame, min_links=20, by="SOURCE_SUBREDDIT"):
-    neg = links["LINK_SENTIMENT"].eq(-1)
-    g = neg.groupby(links[by], observed=True)
-    t = pd.DataFrame({"links": g.size(), "neg": g.sum()})
-    t = t[t["links"] >= min_links]
+def size_vs_negativity(links: pd.DataFrame, min_links: int = 20, direction: str = "out") -> pd.DataFrame:
+    """Per subreddit: link count, negative count and negative share (0-1).
+    direction: 'out' (links sent), 'in' (links received) or 'both' (sent + received added)."""
+    if direction not in {"out", "in", "both"}:
+        raise ValueError("direction must be 'out', 'in' or 'both'")
+    s = subreddit_table(links)
+    if direction == "out":
+        t = s[["out", "neg_out"]].set_axis(["links", "neg"], axis=1)
+    elif direction == "in":
+        t = s[["in", "neg_in"]].set_axis(["links", "neg"], axis=1)
+    else:
+        t = pd.DataFrame({"links": s["total"], "neg": s["neg_out"] + s["neg_in"]})
+    t = t[t["links"] >= min_links].copy()
     t["neg_share"] = t["neg"] / t["links"]
     return t
 
