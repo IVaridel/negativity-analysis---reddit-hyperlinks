@@ -65,30 +65,36 @@ With few links, $\tilde p_i$ is pulled toward $\bar p$. With many links, it appr
 - Weighted graph: [example](https://hyperskill.org/learn/step/5645)
 - Directed graph with curved edges: [example](https://www.cs.emory.edu/~cheung/Courses/253/Syllabus/Graph/di-graph.html)
 
-### 4. Reducing clutter
+## 4. Reducing clutter
 
-1. Activity threshold (fewer nodes) : Remove subreddits below a certain number of edges (links sent + links received).
+### 4.1 Activity threshold (fewer nodes)
+Remove subreddits below a certain number of edges (links sent + links received).
 
-2. Node layout (overcrowding) : There are multiple methods, but the best one seems to be *ForceAtlas2*. It is a force-directed layout: edges are modelled as springs, nodes as repelling charges, and the energy is minimised. It is usually the best choice for social networks since it spreads hubs apart and gives clearer community clusters.
+### 4.2 Node layout (overcrowding)
+There are multiple methods, but the best one seems to be *ForceAtlas2*. It is a force-directed layout: edges are modelled as springs, nodes as repelling charges, and the energy is minimised. It is usually the best choice for social networks since it spreads hubs apart and gives clearer community clusters.
 
 - Repulsion: $F_r = k_r \frac{(\deg_i+1)(\deg_j+1)}{d}$
 - Attraction: $F_a = d$
 
 **Alternative:** an embedding-based layout, using the work of Sut and Joaquin. The clusters are projected to 2D with t-SNE or UMAP and used as node positions. Position then means "topically similar" rather than "linked".
 
-3. Edge filtering (hairball) : Remove edges, either by keeping a maximum number per node (the k heaviest edges) or, probably better, by keeping a fixed percentage of each node's edges (proportional k).
+### 4.3 Edge filtering (hairball)
+Remove edges, either by keeping a maximum number per node (the $k$ heaviest edges) or, probably better, by keeping a fixed percentage of each node's edges (proportional $k$).
 
-4. Edge bundling (hairball) : Bundle similar edges together into "cables": `hammer_bundle` from datashader ([kernel density edge bundling](https://webspace.science.uu.nl/~telea001/InfoVis/KDEEB)).
+### 4.4 Edge bundling (hairball)
+Bundle similar edges together into "cables": `hammer_bundle` from datashader ([kernel density edge bundling](https://webspace.science.uu.nl/~telea001/InfoVis/KDEEB)).
 
-### 5. Showing the spread of negativity over time
+## 5. Showing the spread of negativity over time
 
-1. Time series : Global time series of negativity with markers at moderation events, then time series per theme or cluster.
+### 5.1 Time series
+Global time series of negativity with markers at moderation events, then time series per theme or cluster.
 
-2. Network snapshots : Two options, both with the **same layout in every frame**, and each frame averaged over a week, month or quarter:
+### 5.2 Network snapshots
+Two options, both with the **same layout in every frame**, and each frame averaged over a week, month or quarter:
 - **Grid:** one panel per period
 - **Animation:** one frame at a time (matplotlib `FuncAnimation` or plotly frames with a time slider)
 
-### 6. Tools
+## 6. Tools
 
 | Tool | Use |
 |---|---|
