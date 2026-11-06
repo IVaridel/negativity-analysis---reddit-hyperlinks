@@ -28,11 +28,11 @@ We then used the K-means method to define our clusters using the following metho
 To check that our method was working, we took the 30 most active and a random sample of 10 subreddits per cluster and checked that logical communities have been formed.
 We got the best results with k = 25.
 
-## Network visualisation Methods
+# Network visualisation Methods
  
  The following procedure is gonna be used for the visualisation of the network
 
-### 1. Visual encoding
+## 1. Visual encoding
 
 | Data | Visual channel | Suggestion |
 |---|---|---|
@@ -46,7 +46,7 @@ We got the best results with k = 25.
 | Clusters | Node | |
 | *(optional)* Epidemic state (S/I/R) | Node colour (categorical) | Used for the epidemiology part |
 
-### 2. Measuring negativity
+## 2. Measuring negativity
 
 The normalised negativity of subreddit $i$, with $N_i$ outgoing links of which $k_i$ are negative, is:
 
@@ -60,7 +60,7 @@ $$\tilde p_i = \frac{k_i + \alpha}{N_i + \alpha + \beta}, \qquad \frac{\alpha}{\
 
 With few links, $\tilde p_i$ is pulled toward $\bar p$. With many links, it approaches $\hat p_i$.
 
-### 3. Graph type: directed, curved, weighted
+## 3. Graph type: directed, curved, weighted
 
 - Weighted graph: [example](https://hyperskill.org/learn/step/5645)
 - Directed graph with curved edges: [example](https://www.cs.emory.edu/~cheung/Courses/253/Syllabus/Graph/di-graph.html)
