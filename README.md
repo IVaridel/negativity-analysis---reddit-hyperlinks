@@ -98,10 +98,10 @@ Two options, both with the **same layout in every frame**, and each frame averag
 
 | Tool | Use |
 |---|---|
-| **Gephi** | Desktop app for exploration |
-| **pandas + networkx** | Building the graph |
-| **matplotlib / plotly / pyvis** | Static figures and animation |
-| **datashader** | Edge bundling (`hammer_bundle`) |
+| **Gephi** | Desktop app for exploration (uses *ForceAtlas2* layout) |
+| **pandas + networkx** | Library for building the graph |
+| **matplotlib / plotly / pyvis** | Library for static figures and animation |
+| **datashader** | Library for edge bundling (`hammer_bundle`) |
 
 
 ## Proposed timeline & organization
