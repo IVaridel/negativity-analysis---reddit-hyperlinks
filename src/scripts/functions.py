@@ -11,7 +11,7 @@ from sklearn.cluster import KMeans
 from sklearn.preprocessing import normalize
 import umap
 from sklearn.neighbors import NearestNeighbors
-import networkx as nximport
+import networkx as nx
 
 EXPECTED_COLUMNS = [
     "SOURCE_SUBREDDIT",
