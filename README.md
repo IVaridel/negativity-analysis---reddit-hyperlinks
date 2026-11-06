@@ -14,6 +14,17 @@ Does moderation work, and what is its effect ?
 
 ### Additional datasets
 
+We are adding the dataset web-redditEmbeddings-subreddits.csv to our project . This file generates one numerical vector in low dimensional space (a.k.a. embeddings) for each subreddit. The embeddings are 300 dimensions each. Two subreddit embeddings are similar if the users who post in them are similar.
+This dataset is necessary to cluster our communities by thematics. 
+Similar to our 2 other datasets, we have filtered it to the most active ones. We still need to decide which threshold we will use to filter it. For now, we kept the 3000 most active subreddits. There is a double advantage for us to filter the dataset : first, better manage the size, and secondly, remove most of the subreddits that are not in our other datasets (we still need to do a finer filtering).
+We then used the K-means method to define our clusters using the following method : 
+1. choose k and place k centroids at random 
+2. Assign each subreddit to its nearest centroid.
+3. Update each centroid to the mean of its assigned points.
+4. Repeat 2-3 until assignments stop changing.
+To check that our method was working, we took the 30 most active and a random sample of 10 subreddits per cluster and checked that logic communities have been formed.
+We got the best results with k = 25.
+
 ### Methods
 
 ### Proposed timeline & organization
