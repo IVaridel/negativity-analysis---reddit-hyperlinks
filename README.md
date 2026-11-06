@@ -4,7 +4,7 @@ The goal is to visualize the network of negativity (communities as nodes, spread
 We specifically want to observe the evolution of negativity when new moderation is implemented on Reddit. 
 Finally, an optional adding to our analysis woud be to try to fit an epidemiologic model to see if the negativity can be compared to a virus, and if the moderation can be compared to a treatment.
 
-### Research questions
+## Research questions
 
 How is the negativity evolving among subreddits ?
 
@@ -12,7 +12,7 @@ Does moderation work, and what is its effect ?
 
 (Optionnal) Can we model the spread of negativity through subreddits with epidemiology models ?
 
-### Additional datasets
+## Additional datasets
 
 We are adding the dataset web-redditEmbeddings-subreddits.csv to our project . This file generates one numerical vector in low dimensional space (a.k.a. embeddings) for each subreddit. The embeddings are 300 dimensions each. Two subreddit embeddings are similar if the users who post in them are similar.
 This dataset is necessary to cluster our communities by thematics. 
@@ -25,9 +25,79 @@ We then used the K-means method to define our clusters using the following metho
 To check that our method was working, we took the 30 most active and a random sample of 10 subreddits per cluster and checked that logic communities have been formed.
 We got the best results with k = 25.
 
-### Methods
+## Methods
+ 
+ The following method is gonna be used for the visualisation of the network
 
-### Proposed timeline & organization
+### 1. Visual encoding
+
+| Data | Visual channel | Suggestion |
+|---|---|---|
+| Subreddit | Node | Filtered to active subreddits |
+| Hyperlink(s) A→B | Directed and curved edge | Aggregate all links A→B into one weighted edge |
+| Negativity of a subreddit | Node colour | Sequential red colormap (`Reds`) based on normalised negativity |
+| Activity (number of links) | Node size | Use √ or log scaling, or a few huge subreddits dominate |
+| Number of links A→B | **Option 1:** Edge opacity<br>**Option 2:** Edge width | Log-scaled |
+| Negativity of A→B | **Option 1:** Edge colour (binary)<br>**Option 2:** Edge colour (gradient) | **Option 1:** Red for mostly negative (threshold tbd), grey otherwise<br>**Option 2:** Sequential red colormap |
+| Theme / community | Node position (clusters) and outline colour | |
+| Clusters | Node | |
+| *(optional)* Epidemic state (S/I/R) | Node colour (categorical) | Used for the epidemiology part |
+
+### 2. Measuring negativity
+
+The normalised negativity of subreddit i, with Ni outgoing links of which ki are negative, is:
+
+
+pi=kiNi
+
+For small Ni this gets very noisy: the smaller Ni, the larger the impact of one more or one less negative link (a subreddit with 1 link that happens to be negative gets 100%).
+
+A standard fix is *Bayesian smoothing* with a Beta prior centred on the global negative rate p:
+
+
+pi=ki+Ni++,+=p
+
+With few links, pi is pulled toward p. With many links, it approaches pi.
+
+### 3. Graph type: directed, curved, weighted
+
+- Weighted graph: [example](https://hyperskill.org/learn/step/5645)
+- Directed graph with curved edges: [example](https://www.cs.emory.edu/~cheung/Courses/253/Syllabus/Graph/di-graph.html)
+
+### 4. Reducing clutter
+
+1. Activity threshold (fewer nodes) : Remove subreddits below a certain number of edges (links sent + links received).
+
+2. Node layout (overcrowding) : There are multiple methods, but the best one seems to be *ForceAtlas2*. It is a force-directed layout: edges are modelled as springs, nodes as repelling charges, and the energy is minimised. It is usually the best choice for social networks since it spreads hubs apart and gives clearer community clusters.
+
+- Repulsion: Fr=kr(i+1)(j+1)d
+- Attraction: Fa=d
+
+**Alternative:** an embedding-based layout, using the work of Sut and Joaquin. The clusters are projected to 2D with t-SNE or UMAP and used as node positions. Position then means "topically similar" rather than "linked".
+
+3. Edge filtering (hairball) : Remove edges, either by keeping a maximum number per node (the k heaviest edges) or, probably better, by keeping a fixed percentage of each node's edges (proportional k).
+
+4. Edge bundling (hairball) : Bundle similar edges together into "cables": `hammer_bundle` from datashader ([kernel density edge bundling](https://webspace.science.uu.nl/~telea001/InfoVis/KDEEB)).
+
+### 5. Showing the spread of negativity over time
+
+1. Time series : Global time series of negativity with markers at moderation events, then time series per theme or cluster.
+
+2. Network snapshots : Two options, both with the **same layout in every frame**, and each frame averaged over a week, month or quarter:
+- **Grid:** one panel per period
+- **Animation:** one frame at a time (matplotlib `FuncAnimation` or plotly frames with a time slider)
+
+### 6. Tools
+
+| Tool | Use |
+|---|---|
+| **Gephi** | Desktop app for exploration |
+| **pandas + networkx** | Building the graph |
+| **matplotlib / plotly / pyvis** | Static figures and animation |
+| **datashader** | Edge bundling (`hammer_bundle`) |
+
+
+## Proposed timeline & organization
 
 | **Timeline** |               **Organization**               |      **Milestones**      |
 |--------------|----------------------------------------------|--------------------------|
