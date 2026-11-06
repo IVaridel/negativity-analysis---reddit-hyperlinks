@@ -28,9 +28,9 @@ We then used the K-means method to define our clusters using the following metho
 To check that our method was working, we took the 30 most active and a random sample of 10 subreddits per cluster and checked that logical communities have been formed.
 We got the best results with k = 25.
 
-## Methods
+## Network visualisation Methods
  
- The following method is gonna be used for the visualisation of the network
+ The following procedure is gonna be used for the visualisation of the network
 
 ### 1. Visual encoding
 
@@ -48,19 +48,17 @@ We got the best results with k = 25.
 
 ### 2. Measuring negativity
 
-The normalised negativity of subreddit i, with Ni outgoing links of which ki are negative, is:
+The normalised negativity of subreddit $i$, with $N_i$ outgoing links of which $k_i$ are negative, is:
 
+$$\hat p_i = \frac{k_i}{N_i}$$
 
-pi=kiNi
+For small $N_i$ this gets very noisy: the smaller $N_i$, the larger the impact of one more or one less negative link (a subreddit with 1 link that happens to be negative gets 100%).
 
-For small Ni this gets very noisy: the smaller Ni, the larger the impact of one more or one less negative link (a subreddit with 1 link that happens to be negative gets 100%).
+A standard fix is *Bayesian smoothing* with a Beta prior centred on the global negative rate $\bar p$:
 
-A standard fix is *Bayesian smoothing* with a Beta prior centred on the global negative rate p:
+$$\tilde p_i = \frac{k_i + \alpha}{N_i + \alpha + \beta}, \qquad \frac{\alpha}{\alpha+\beta} = \bar p$$
 
-
-pi=ki+Ni++,+=p
-
-With few links, pi is pulled toward p. With many links, it approaches pi.
+With few links, $\tilde p_i$ is pulled toward $\bar p$. With many links, it approaches $\hat p_i$.
 
 ### 3. Graph type: directed, curved, weighted
 
@@ -73,8 +71,8 @@ With few links, pi is pulled toward p. With many links, it approaches pi.
 
 2. Node layout (overcrowding) : There are multiple methods, but the best one seems to be *ForceAtlas2*. It is a force-directed layout: edges are modelled as springs, nodes as repelling charges, and the energy is minimised. It is usually the best choice for social networks since it spreads hubs apart and gives clearer community clusters.
 
-- Repulsion: Fr=kr(i+1)(j+1)d
-- Attraction: Fa=d
+- Repulsion: $F_r = k_r \frac{(\deg_i+1)(\deg_j+1)}{d}$
+- Attraction: $F_a = d$
 
 **Alternative:** an embedding-based layout, using the work of Sut and Joaquin. The clusters are projected to 2D with t-SNE or UMAP and used as node positions. Position then means "topically similar" rather than "linked".
 
