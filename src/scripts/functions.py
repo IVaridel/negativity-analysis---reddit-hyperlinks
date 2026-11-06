@@ -240,3 +240,208 @@ def plot_correlation_heatmap(props: pd.DataFrame, sample: int = 200_000):
     fig.colorbar(im, ax=ax, shrink=0.8)
     fig.tight_layout()
     return fig
+
+
+# --------------------------------------------------------------------------
+# Cluster function
+# --------------------------------------------------------------------------
+
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import normalize
+import umap
+from sklearn.neighbors import NearestNeighbors
+import networkx as nx
+
+
+
+def find_clusters(df, n_clusters=10):
+    """
+    Groups communities using K-means on L2-normalized embeddings.
+
+    Parameters:
+        df (pd.DataFrame): Community names in the first column,
+                           embeddings in the remaining columns.
+        n_clusters (int): Number of clusters to create.
+
+    Returns:
+        pd.DataFrame: Original DataFrame with an additional 'cluster' column.
+    """
+
+    # Select and normalize embeddings
+    X = normalize(df.iloc[:, 1:], norm="l2")
+
+    # Apply K-means
+    kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
+    clusters = kmeans.fit_predict(X)
+
+    # Add cluster labels
+    clustered_df = df.copy()
+    clustered_df["cluster"] = clusters
+
+    return clustered_df
+
+
+def plot_clusters_umap(clustered_df, dimension = 2):
+    """
+    Visualizes communities and their clusters using a 2D UMAP projection.
+
+    Parameters:
+        clustered_df (pd.DataFrame): DataFrame with community names in the first
+                                     column, embedding vectors in the remaining
+                                     columns, and a 'cluster' column.
+        dimension (int) : number of dimension (2 or 3)
+
+    Returns:
+        None: Displays a 2D UMAP scatter plot.
+    """
+
+    # Select original embedding vectors (exclude community names and cluster labels)
+    X = clustered_df.iloc[:, 1:-1]
+
+    #checks if dimention is 2 or 3, if not then it define it as 2
+    if not(dimension == 2 or dimension == 3) :
+        dimension = 2
+
+    # Reduce embeddings to 2 dimensions using UMAP
+    if dimension == 2 :
+        coords = umap.UMAP(n_components=2, metric="cosine", random_state=42).fit_transform(X)
+        plt.figure(figsize=(10, 8))
+        plt.scatter(coords[:, 0], coords[:, 1], c=clustered_df["cluster"], cmap="tab20", s=2)
+
+        plt.xlabel("UMAP 1")
+        plt.ylabel("UMAP 2")
+        plt.title("Reddit communities - K-means clusters (UMAP)")
+        plt.colorbar(label="Cluster")
+        plt.show()
+
+    #Reduce embeddings to 2 dimensions using UMAP
+    if dimension == 3 :
+        coords = umap.UMAP(n_components=3, metric="cosine", random_state=42).fit_transform(X)
+
+        # Create 3D scatter plot
+        fig = plt.figure(figsize=(10, 8))
+        ax = fig.add_subplot(111, projection="3d")
+
+        scatter = ax.scatter(
+            coords[:, 0],
+            coords[:, 1],
+            coords[:, 2],
+            c=clustered_df["cluster"],
+            cmap="tab20",
+            s=2
+        )
+
+        ax.set_xlabel("UMAP 1")
+        ax.set_ylabel("UMAP 2")
+        ax.set_zlabel("UMAP 3")
+        ax.set_title("Reddit communities - 3D UMAP")
+
+        plt.colorbar(scatter, label="Cluster")
+        plt.show()
+
+
+
+def create_knn_graph(knn_df):
+    """
+    Creates a graph of Reddit communities based on their K nearest neighbors.
+
+    Parameters:
+        knn_df (pd.DataFrame): Output of find_knn(), containing subreddit
+                               names and their nearest neighbors.
+
+    Returns:
+        nx.Graph: Network graph with communities as nodes
+    """
+
+    G = nx.Graph()
+
+    # Creation of the graph, communities by communities
+    for _, row in knn_df.iterrows():
+        source = row["subreddit"]
+
+        for neighbor in row["neighbors"]:
+            G.add_edge(source, neighbor)
+
+    return G
+
+def find_knn(df, k=5):
+    """
+    Finds the k most similar communities for each subreddit
+    using cosine similarity between their embeddings.
+
+    Parameters:
+        df (pd.DataFrame): Community names in the first column,
+                           embeddings in the remaining columns.
+        k (int): Number of nearest neighbors to find.
+
+    Returns:
+        pd.DataFrame: Table containing each community and its k nearest neighbors.
+    """
+
+    # Extract community names and embeddings
+    names = df.iloc[:, 0]
+    X = df.iloc[:, 1:]
+
+    # Fit nearest neighbors model
+    knn = NearestNeighbors(n_neighbors=k + 1, metric="cosine")
+    knn.fit(X)
+
+    # Find nearest neighbors
+    distances, indices = knn.kneighbors(X)
+
+    # Create results
+    results = []
+
+    for i in range(len(names)):
+        neighbors = []
+
+        for j in range(1, k + 1):  # Skip the community itself
+            neighbors.append(names.iloc[indices[i, j]])
+
+        results.append({
+            "subreddit": names.iloc[i],
+            "neighbors": neighbors
+        })
+
+    return pd.DataFrame(results)
+
+def plot_knn_graph(G,shownames = True, font = 7, title = "KNN graph"):
+    """
+    Visualizes a KNN graph of Reddit communities.
+
+    Parameters:
+        G (nx.Graph): NetworkX graph containing communities and weighted edges.
+        shownames (boolean)   : true to show names, false to hide them
+        font (int) : fontsize of the names
+        title (string) : title of the graph
+
+    Returns:
+        None: Displays the graph.
+    """
+
+    plt.figure(figsize=(14, 10))
+
+    # Calculate node positions
+    pos = nx.spring_layout(G, weight="weight", seed=42)
+
+    # Draw edges
+    nx.draw_networkx_edges(
+        G, pos,
+        alpha=0.3,
+        width=0.5
+    )
+
+    # Draw nodes
+    nx.draw_networkx_nodes(
+        G, pos,
+        node_size=10,
+        node_color="steelblue"
+    )
+    #show names
+    if shownames:
+        nx.draw_networkx_labels(G, pos, font_size= font)
+
+
+    plt.title(title)
+    plt.axis("off")
+    plt.show()
