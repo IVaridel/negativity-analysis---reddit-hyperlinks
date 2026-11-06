@@ -14,6 +14,10 @@ Does moderation work, and what is its effect ?
 
 ### Additional datasets
 
+We are adding the dataset web-redditEmbeddings-subreddits.csv to our project . This file generates one numerical vector in low dimensional space (a.k.a. embeddings) for each subreddit. The embeddings are 300 dimensions each. Two subreddit embeddings are similar if the users who post in them are similar.
+This dataset is necessary to cluster our communities by thematics. 
+Similar to our 2 other datasets, we have filtered it to the most active ones. We still need to decide which threshold we will use to filter it. For now, we kept the first 3000 subreddits. 
+
 ### Methods
 
 ### Proposed timeline & organization
