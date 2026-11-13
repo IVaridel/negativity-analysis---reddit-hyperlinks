@@ -487,55 +487,99 @@ def find_clusters(df, n_clusters=10):
     return clustered_df
 
 
-def plot_clusters_umap(clustered_df, dimension = 2):
+def plot_clusters_umap(clustered_df, dimension=2):
     """
-    Visualizes communities and their clusters using a 2D UMAP projection.
+    Visualizes communities and their clusters using a 2D or 3D UMAP projection.
+    Displays each cluster number at its center.
 
     Parameters:
         clustered_df (pd.DataFrame): DataFrame with community names in the first
-                                     column, embedding vectors in the remaining
-                                     columns, and a 'cluster' column.
-        dimension (int) : number of dimension (2 or 3)
+                                     column, embeddings in the remaining columns,
+                                     and a 'cluster' column.
+        dimension (int): Number of dimensions (2 or 3).
 
     Returns:
-        None: Displays a 2D UMAP scatter plot.
+        None: Displays a UMAP scatter plot.
     """
 
-    # Select original embedding vectors (exclude community names and cluster labels)
+    # Select embedding vectors
     X = clustered_df.iloc[:, 1:-1]
 
-    #checks if dimention is 2 or 3, if not then it define it as 2
-    if not(dimension == 2 or dimension == 3) :
+    # Ensure dimension is either 2 or 3
+    if dimension not in [2, 3]:
         dimension = 2
 
-    # Reduce embeddings to 2 dimensions using UMAP
-    if dimension == 2 :
-        coords = umap.UMAP(n_components=2, metric="cosine", random_state=42).fit_transform(X)
-        plt.figure(figsize=(10, 8))
-        plt.scatter(coords[:, 0], coords[:, 1], c=clustered_df["cluster"], cmap="tab20", s=2)
+    # Apply UMAP
+    coords = umap.UMAP(
+        n_components=dimension,
+        metric="cosine",
+        random_state=42
+    ).fit_transform(X)
+
+    n_clusters = clustered_df["cluster"].nunique()
+
+    cmap = plt.get_cmap("tab20", n_clusters)
+
+    # Create cluster labels
+    labels = clustered_df["cluster"]
+
+    if dimension == 2:
+        plt.figure(figsize=(12, 9))
+
+        scatter = plt.scatter(
+            coords[:, 0], coords[:, 1],
+            c=labels,
+            cmap=cmap,
+            s=2
+        )
+
+        # Add cluster numbers at their centers
+        for cluster_id in labels.unique():
+            mask = labels == cluster_id
+            center_x = coords[mask, 0].mean()
+            center_y = coords[mask, 1].mean()
+
+            plt.text(
+                center_x, center_y,
+                str(cluster_id),
+                fontsize=12,
+                fontweight="bold",
+                ha="center",
+                va="center",
+                bbox=dict(facecolor="white", alpha=0.8, edgecolor="black")
+            )
 
         plt.xlabel("UMAP 1")
         plt.ylabel("UMAP 2")
-        plt.title("Reddit communities - K-means clusters (UMAP)")
-        plt.colorbar(label="Cluster")
+        plt.title("Reddit communities - UMAP clusters")
+        plt.colorbar(scatter, label="Cluster")
         plt.show()
 
-    #Reduce embeddings to 2 dimensions using UMAP
-    if dimension == 3 :
-        coords = umap.UMAP(n_components=3, metric="cosine", random_state=42).fit_transform(X)
-
-        # Create 3D scatter plot
-        fig = plt.figure(figsize=(10, 8))
+    else:
+        fig = plt.figure(figsize=(12, 9))
         ax = fig.add_subplot(111, projection="3d")
 
         scatter = ax.scatter(
-            coords[:, 0],
-            coords[:, 1],
-            coords[:, 2],
-            c=clustered_df["cluster"],
-            cmap="tab20",
+            coords[:, 0], coords[:, 1], coords[:, 2],
+            c=labels,
+            cmap=cmap,
             s=2
         )
+
+        # Add cluster numbers at their centers
+        for cluster_id in labels.unique():
+            mask = labels == cluster_id
+            center_x = coords[mask, 0].mean()
+            center_y = coords[mask, 1].mean()
+            center_z = coords[mask, 2].mean()
+
+            ax.text(
+                center_x, center_y, center_z,
+                str(cluster_id),
+                fontsize=8,
+                fontweight="bold",
+                bbox=dict(facecolor="white", alpha=0.8)
+            )
 
         ax.set_xlabel("UMAP 1")
         ax.set_ylabel("UMAP 2")
