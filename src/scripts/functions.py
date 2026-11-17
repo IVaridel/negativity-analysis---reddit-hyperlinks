@@ -12,6 +12,8 @@ from sklearn.preprocessing import normalize
 import umap
 from sklearn.neighbors import NearestNeighbors
 import networkx as nx
+import matplotlib.colors as mcolors
+
 
 EXPECTED_COLUMNS = [
     "SOURCE_SUBREDDIT",
@@ -524,63 +526,158 @@ def links_in_cluster(
     return links[masks[mode]].reset_index(drop=True)
 
 
-def plot_clusters_umap(clustered_df, dimension = 2):
+def links_in_cluster(
+    links: pd.DataFrame,
+    clustered_df: pd.DataFrame,
+    cluster_id: int,
+    mode: str = "both",
+    cluster_col: str = "cluster",
+) -> pd.DataFrame:
     """
-    Visualizes communities and their clusters using a 2D UMAP projection.
+    Keeps only the hyperlinks involving subreddits of a given cluster.
+
+    Parameters:
+        links (pd.DataFrame): Hyperlinks with SOURCE_SUBREDDIT / TARGET_SUBREDDIT columns.
+        clustered_df (pd.DataFrame): Output of find_clusters (subreddit names in the
+                                     first column, cluster labels in cluster_col).
+        cluster_id (int): The cluster to keep.
+        mode (str): "both"   -> source AND target in the cluster (intra-cluster links)
+                    "source" -> source in the cluster
+                    "target" -> target in the cluster
+                    "either" -> source OR target in the cluster
+        cluster_col (str): Name of the column holding the cluster labels.
+
+    Returns:
+        pd.DataFrame: Filtered hyperlinks.
+    """
+    names = clustered_df.loc[clustered_df[cluster_col] == cluster_id, clustered_df.columns[0]]
+    members = set(names.astype(str).str.lower())
+
+    src = links["SOURCE_SUBREDDIT"].astype(str).str.lower().isin(members)
+    tgt = links["TARGET_SUBREDDIT"].astype(str).str.lower().isin(members)
+
+    masks = {"both": src & tgt, "source": src, "target": tgt, "either": src | tgt}
+    if mode not in masks:
+        raise ValueError(f"mode must be one of {list(masks)}, got {mode!r}")
+
+    return links[masks[mode]].reset_index(drop=True)
+
+
+def plot_clusters_umap(clustered_df, dimension=2):
+    """
+    Visualizes communities and their clusters using a 2D or 3D UMAP projection.
+    Displays each cluster number at its center.
 
     Parameters:
         clustered_df (pd.DataFrame): DataFrame with community names in the first
-                                     column, embedding vectors in the remaining
-                                     columns, and a 'cluster' column.
-        dimension (int) : number of dimension (2 or 3)
+                                     column, embeddings in the remaining columns,
+                                     and a 'cluster' column.
+        dimension (int): Number of dimensions (2 or 3).
 
     Returns:
-        None: Displays a 2D UMAP scatter plot.
+        None: Displays a UMAP scatter plot.
     """
 
-    # Select original embedding vectors (exclude community names and cluster labels)
+    # Select embedding vectors
     X = clustered_df.iloc[:, 1:-1]
 
-    #checks if dimention is 2 or 3, if not then it define it as 2
-    if not(dimension == 2 or dimension == 3) :
+    # Ensure dimension is either 2 or 3
+    if dimension not in [2, 3]:
         dimension = 2
 
-    # Reduce embeddings to 2 dimensions using UMAP
-    if dimension == 2 :
-        coords = umap.UMAP(n_components=2, metric="cosine", random_state=42).fit_transform(X)
-        plt.figure(figsize=(10, 8))
-        plt.scatter(coords[:, 0], coords[:, 1], c=clustered_df["cluster"], cmap="tab20", s=2)
+    # Apply UMAP
+    coords = umap.UMAP(
+        n_components=dimension,
+        metric="cosine",
+        random_state=42
+    ).fit_transform(X)
 
-        plt.xlabel("UMAP 1")
-        plt.ylabel("UMAP 2")
-        plt.title("Reddit communities - K-means clusters (UMAP)")
-        plt.colorbar(label="Cluster")
-        plt.show()
+    n_clusters = clustered_df["cluster"].nunique()
 
-    #Reduce embeddings to 2 dimensions using UMAP
-    if dimension == 3 :
-        coords = umap.UMAP(n_components=3, metric="cosine", random_state=42).fit_transform(X)
+    cmap = plt.get_cmap("tab20", n_clusters)
+    
+    norm = mcolors.BoundaryNorm(
+    np.arange(-0.5, n_clusters + 0.5, 1),
+    cmap.N)
 
-        # Create 3D scatter plot
-        fig = plt.figure(figsize=(10, 8))
+    # Create cluster labels
+    labels = clustered_df["cluster"]
+
+    if dimension == 2:
+        fig = plt.figure(figsize=(12, 9))
+        ax = fig.add_subplot(111)
+
+        scatter = plt.scatter(
+            coords[:, 0], coords[:, 1],
+            c=labels,
+            cmap=cmap,
+            norm=norm,
+            s=2
+        )
+
+        # Add cluster numbers at their centers
+        for cluster_id in labels.unique():
+            mask = labels == cluster_id
+            center_x = coords[mask, 0].mean()
+            center_y = coords[mask, 1].mean()
+
+            ax.text(
+                center_x, center_y,
+                str(cluster_id),
+                fontsize=12,
+                fontweight="bold",
+                ha="center",
+                va="center",
+                bbox=dict(facecolor="white", alpha=0.8, edgecolor="black")
+            )
+
+        ax.set_xlabel("UMAP 1")
+        ax.set_ylabel("UMAP 2")
+        ax.set_title("Reddit communities - UMAP clusters")
+        
+
+
+    else:
+        fig = plt.figure(figsize=(12, 9))
         ax = fig.add_subplot(111, projection="3d")
 
         scatter = ax.scatter(
-            coords[:, 0],
-            coords[:, 1],
-            coords[:, 2],
-            c=clustered_df["cluster"],
-            cmap="tab20",
+            coords[:, 0], coords[:, 1], coords[:, 2],
+            c=labels,
+            cmap=cmap,
+            norm=norm,
             s=2
         )
+
+        # Add cluster numbers at their centers
+        for cluster_id in labels.unique():
+            mask = labels == cluster_id
+            center_x = coords[mask, 0].mean()
+            center_y = coords[mask, 1].mean()
+            center_z = coords[mask, 2].mean()
+
+            ax.text(
+                center_x, center_y, center_z,
+                str(cluster_id),
+                fontsize=8,
+                fontweight="bold",
+                bbox=dict(facecolor="white", alpha=0.8)
+            )
 
         ax.set_xlabel("UMAP 1")
         ax.set_ylabel("UMAP 2")
         ax.set_zlabel("UMAP 3")
-        ax.set_title("Reddit communities - 3D UMAP")
+        ax.set_title("Reddit communities - UMAP clusters")
 
-        plt.colorbar(scatter, label="Cluster")
-        plt.show()
+    plt.colorbar(
+        scatter,
+        ax=ax,
+        ticks=np.arange(n_clusters),
+        boundaries=np.arange(-0.5, n_clusters + 0.5, 1),
+        spacing="uniform",
+        label="Cluster number")
+    
+    plt.show()
 
 
 
@@ -648,18 +745,21 @@ def find_knn(df, k=5):
 
     return pd.DataFrame(results)
 
-def plot_knn_graph(G,shownames = True, font = 7, title = "KNN graph"):
+
+def plot_knn_graph(G, shownames=True, font=7, title="KNN graph",
+                   highlighted_communities=None):
     """
     Visualizes a KNN graph of Reddit communities.
-
     Parameters:
         G (nx.Graph): NetworkX graph containing communities and weighted edges.
         shownames (boolean)   : true to show names, false to hide them
         font (int) : fontsize of the names
         title (string) : title of the graph
+        highlighted_communities (list): Communities to highlight in red.
 
     Returns:
         None: Displays the graph.
+
     """
 
     plt.figure(figsize=(14, 10))
@@ -674,17 +774,46 @@ def plot_knn_graph(G,shownames = True, font = 7, title = "KNN graph"):
         width=0.5
     )
 
+    # Define node colors
+    highlighted_communities = highlighted_communities or []
+
+    node_colors = [
+        "red" if node in highlighted_communities else "steelblue"
+        for node in G.nodes()
+    ]
+
     # Draw nodes
     nx.draw_networkx_nodes(
         G, pos,
         node_size=10,
-        node_color="steelblue"
+        node_color=node_colors
     )
-    #show names
-    if shownames:
-        nx.draw_networkx_labels(G, pos, font_size= font)
 
+    # Show names
+    if shownames:
+        nx.draw_networkx_labels(G, pos, font_size=font)
 
     plt.title(title)
     plt.axis("off")
     plt.show()
+
+def find_negative_communities(df, threshold):
+    """
+    Finds communities with a proportion of negative messages above a threshold.
+
+    Parameters:
+        df (pd.DataFrame): DataFrame containing SOURCE_SUBREDDIT and LINK_SENTIMENT.
+        threshold (float): Minimum proportion of negative messages (between 0 and 1).
+
+    Returns:
+        list: Names of communities with a negative message ratio above the threshold.
+    """
+
+    # Calculate the proportion of negative messages for each community
+    negative_ratio = (
+        df.groupby("SOURCE_SUBREDDIT")["LINK_SENTIMENT"]
+        .apply(lambda x: (x == -1).sum() / len(x))
+    )
+
+    # Return communities above the threshold
+    return negative_ratio[negative_ratio > threshold].index.tolist()
