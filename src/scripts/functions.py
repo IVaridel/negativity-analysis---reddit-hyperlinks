@@ -1,4 +1,4 @@
-from __future__ import annotations
+#gitfrom __future__ import annotations
 
 import time
 from contextlib import contextmanager
@@ -485,6 +485,43 @@ def find_clusters(df, n_clusters=10):
     clustered_df["cluster"] = clusters
 
     return clustered_df
+
+
+def links_in_cluster(
+    links: pd.DataFrame,
+    clustered_df: pd.DataFrame,
+    cluster_id: int,
+    mode: str = "both",
+    cluster_col: str = "cluster",
+) -> pd.DataFrame:
+    """
+    Keeps only the hyperlinks involving subreddits of a given cluster.
+
+    Parameters:
+        links (pd.DataFrame): Hyperlinks with SOURCE_SUBREDDIT / TARGET_SUBREDDIT columns.
+        clustered_df (pd.DataFrame): Output of find_clusters (subreddit names in the
+                                     first column, cluster labels in cluster_col).
+        cluster_id (int): The cluster to keep.
+        mode (str): "both"   -> source AND target in the cluster (intra-cluster links)
+                    "source" -> source in the cluster
+                    "target" -> target in the cluster
+                    "either" -> source OR target in the cluster
+        cluster_col (str): Name of the column holding the cluster labels.
+
+    Returns:
+        pd.DataFrame: Filtered hyperlinks.
+    """
+    names = clustered_df.loc[clustered_df[cluster_col] == cluster_id, clustered_df.columns[0]]
+    members = set(names.astype(str).str.lower())
+
+    src = links["SOURCE_SUBREDDIT"].astype(str).str.lower().isin(members)
+    tgt = links["TARGET_SUBREDDIT"].astype(str).str.lower().isin(members)
+
+    masks = {"both": src & tgt, "source": src, "target": tgt, "either": src | tgt}
+    if mode not in masks:
+        raise ValueError(f"mode must be one of {list(masks)}, got {mode!r}")
+
+    return links[masks[mode]].reset_index(drop=True)
 
 
 def plot_clusters_umap(clustered_df, dimension = 2):
