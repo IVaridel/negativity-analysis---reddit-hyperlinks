@@ -1,5 +1,6 @@
-#gitfrom __future__ import annotations
+from __future__ import annotations
 
+import inspect
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -159,12 +160,17 @@ def duplicate_processing(links: pd.DataFrame, keep: str = "body") -> pd.DataFram
 
 
 def fuse_og_datasets(links1: pd.DataFrame, links2: pd.DataFrame) -> pd.DataFrame:
-    """Combine two links tables, keeping only the columns in EXPECTED_COLUMNS."""
-    links1["HYPERLINK_LOCATION"] = "body"
-    links2["HYPERLINK_LOCATION"] = "title"
-    out = pd.concat([links1, links2], axis=0, ignore_index=True)
+    """Stack the body (`links1`) and title (`links2`) hyperlink tables.
 
-    return out.copy()
+    All original columns are retained, and a HYPERLINK_LOCATION column
+    ("body" or "title") is added to record where the link appeared in the post.
+    The input frames are not modified.
+    """
+    return pd.concat(
+        [links1.assign(HYPERLINK_LOCATION="body"), links2.assign(HYPERLINK_LOCATION="title")],
+        axis=0,
+        ignore_index=True,
+    )
 
 def remove_low_activity(
     links: pd.DataFrame,
@@ -176,10 +182,15 @@ def remove_low_activity(
 ) -> pd.DataFrame:
     """Keep links whose endpoint subreddit(s) are active enough.
 
-    mode="per_period": a subreddit counts only in the periods where it has >= `minimum` links.
+    mode="per_period": a subreddit counts only in the periods where it has >= `period_minimum` links.
     mode="mean":   a subreddit is kept (in all its periods) if its mean links per period
-                   over every period in the data's span (empty ones count as 0) is >= `minimum`.
+                   over every period in the data's span (empty ones count as 0) is >= `period_minimum`.
     mode="median": same, but with the median instead of the mean.
+
+    The mean and median rules select different populations: neither result is a
+    subset of the other in general. The threshold is on link *counts*, so it does
+    not guarantee that a kept subreddit has several distinct neighbours, nor that
+    the remaining graph is connected; check with `connectivity_report`.
     """
     if direction not in {"out", "in", "both"}:
         raise ValueError("direction must be 'out', 'in' or 'both'")
@@ -227,6 +238,32 @@ def trim_to_period(links: pd.DataFrame, start: str , end: str ) -> pd.DataFrame:
     end = pd.Timestamp(end) + pd.Timedelta(days=1)
     return links[(links["TIMESTAMP"] >= start) & (links["TIMESTAMP"] < end)]
 
+
+def connectivity_report(links: pd.DataFrame) -> pd.Series:
+    """Neighbour counts and connectedness of the subreddit hyperlink graph.
+
+    A link-count threshold does not guarantee that each subreddit links to several
+    distinct subreddits, or that the graph is connected, so this checks both.
+    Neighbours are counted ignoring direction.
+    """
+    G = nx.from_pandas_edgelist(
+        links.drop_duplicates(["SOURCE_SUBREDDIT", "TARGET_SUBREDDIT"]),
+        "SOURCE_SUBREDDIT", "TARGET_SUBREDDIT", create_using=nx.DiGraph,
+    )
+    n_neigh = pd.Series({n: len(set(G.successors(n)) | set(G.predecessors(n))) for n in G})
+    weak = list(nx.weakly_connected_components(G))
+    return pd.Series(
+        {
+            "subreddits (nodes)": G.number_of_nodes(),
+            "distinct directed pairs (edges)": G.number_of_edges(),
+            "median distinct neighbours": float(n_neigh.median()),
+            "subreddits with only 1 neighbour": int((n_neigh == 1).sum()),
+            "weakly connected components": len(weak),
+            "largest component (share of nodes)": round(max(map(len, weak)) / G.number_of_nodes(), 3),
+            "strongly connected components": nx.number_strongly_connected_components(G),
+        }
+    )
+
 # --------------------------------------------------------------------------
 # Distributions
 # --------------------------------------------------------------------------
@@ -235,7 +272,7 @@ def sentiment_balance(links: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({"links": counts, "share": (counts / counts.sum()).round(4)})
 
 def subreddit_table(links: pd.DataFrame) -> pd.DataFrame:
-    """One row per subreddit: links sent/received, negative/neutral-positive counts and shares (%)."""
+    """One row per subreddit: links sent/received, negative (-1) and non-negative (+1) counts and shares (%)."""
     neg = links["LINK_SENTIMENT"].eq(-1)
     t = pd.concat(
         {
@@ -249,11 +286,11 @@ def subreddit_table(links: pd.DataFrame) -> pd.DataFrame:
     t.index.name = "subreddit"
 
     t["total"] = t["out"] + t["in"]
-    t["pos_out"] = t["out"] - t["neg_out"]
-    t["pos_in"] = t["in"] - t["neg_in"]
+    t["nonneg_out"] = t["out"] - t["neg_out"]
+    t["nonneg_in"] = t["in"] - t["neg_in"]
     for name, num, den in [
         ("neg_out_share", "neg_out", "out"), ("neg_in_share", "neg_in", "in"),
-        ("pos_out_share", "pos_out", "out"), ("pos_in_share", "pos_in", "in"),
+        ("nonneg_out_share", "nonneg_out", "out"), ("nonneg_in_share", "nonneg_in", "in"),
     ]:
         t[name] = 100 * t[num] / t[den].where(t[den] > 0)   # NaN if it never sent/received
     return t
@@ -272,8 +309,8 @@ def top_sentiment_subreddits(
     min_links: int = 20,
     ascending: bool = False,
 ) -> pd.DataFrame:
-    """Top n subreddits by `stat` (e.g. 'neg_out_share', 'neg_in_share', 'pos_out_share',
-    'pos_in_share', or a count such as 'neg_out'), with sent/received totals alongside.
+    """Top n subreddits by `stat` (e.g. 'neg_out_share', 'neg_in_share', 'nonneg_out_share',
+    'nonneg_in_share', or a count such as 'neg_out'), with sent/received totals alongside.
     Subreddits with fewer than `min_links` links in the stat's direction are excluded."""
     t = subreddit_table(links)
     if stat not in t.columns:
@@ -378,13 +415,6 @@ def size_vs_negativity(links: pd.DataFrame, min_links: int = 20, direction: str 
 # --------------------------------------------------------------------------
 # Plots
 # --------------------------------------------------------------------------
-def _mark_events(ax, events: dict | None):
-    for name, date in (events or {}).items():
-        ax.axvline(pd.Timestamp(date), color="grey", ls="--", lw=0.8)
-        ax.text(pd.Timestamp(date), ax.get_ylim()[1], f" {name}", rotation=90,
-                va="top", fontsize=7, color="grey")
-
-
 def plot_periodicaly(links: pd.DataFrame, events: dict | None = EVENTS):
     wk = period_counts(links, period="W")
     fig, axes = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
@@ -392,8 +422,9 @@ def plot_periodicaly(links: pd.DataFrame, events: dict | None = EVENTS):
     axes[0].set_ylabel("links per week")
     axes[1].plot(wk.index, wk["neg_share"], color="tab:red")
     axes[1].set_ylabel("share negative")
-    for ax in axes:
-        _mark_events(ax, events)
+    if events:
+        add_events_to_plot(axes[0], events, show_key=False)
+        add_events_to_plot(axes[1], events, number_lines=False)
     fig.tight_layout()
     return fig
 
@@ -437,29 +468,90 @@ def plot_correlation_heatmap(props: pd.DataFrame, sample: int = 200_000):
     fig.tight_layout()
     return fig
 
-def add_events_to_plot(ax, events: dict, stagger: bool = True, **line_kw):
-    """Draw a dashed vertical line and a label above the axes for each event."""
+def add_events_to_plot(ax, events: dict, show_key: bool = True, number_lines: bool = True,
+                       min_gap: float = 0.03, **line_kw):
+    """Mark events with numbered dashed lines and list the numbers in a key.
+
+    Long event names are not written on the plot, so close dates do not overlap.
+    Numbers that are closer than `min_gap` (fraction of the x-range) are pushed
+    onto a lower row. The key is placed to the right of the axes.
+    """
     xmin, xmax = ax.get_xlim()
     trans = ax.get_xaxis_transform()          # x in data units, y in axes fraction
     kw = dict(color="grey", ls="--", lw=1, alpha=0.8) | line_kw
 
-    for i, (name, date) in enumerate(events.items()):
-        x = pd.Timestamp(date)
-        if not (xmin <= ax.xaxis.convert_units(x) <= xmax):
-            continue                           # skip events outside the plotted range
+    inside = sorted(
+        (pd.Timestamp(date), name) for name, date in events.items()
+        if xmin <= ax.xaxis.convert_units(pd.Timestamp(date)) <= xmax
+    )
+    last_x_per_row: list[float] = []
+    key = []
+    for i, (x, name) in enumerate(inside, start=1):
         ax.axvline(x, **kw)
-        y = 1.02 + (0.12 * (i % 2) if stagger else 0)   # alternate heights to reduce overlap
-        ax.text(x, y, name, transform=trans, rotation=45,
-                ha="left", va="bottom", fontsize=8)
+        key.append(f"{i:>2}  {x:%Y-%m-%d}  {name}")
+        if not number_lines:
+            continue
+        frac = (ax.xaxis.convert_units(x) - xmin) / (xmax - xmin)
+        row = next((r for r, last in enumerate(last_x_per_row) if frac - last >= min_gap),
+                   len(last_x_per_row))
+        if row == len(last_x_per_row):
+            last_x_per_row.append(frac)
+        else:
+            last_x_per_row[row] = frac
+        ax.text(x, 0.98 - 0.05 * row, str(i), transform=trans, ha="center", va="top",
+                fontsize=8, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="grey", lw=0.5))
+    if show_key and key:
+        ax.text(1.01, 1.0, "Events\n" + "\n".join(key), transform=ax.transAxes,
+                ha="left", va="top", fontsize=8, family="monospace")
     return ax
 
 
 # --------------------------------------------------------------------------
 # Cluster function
 # --------------------------------------------------------------------------
+EMBEDDING_DIM = 300
+ID_COL = "subreddit"
+EMB_COLS = [f"dim_{i}" for i in range(EMBEDDING_DIM)]
+
+# Kelly's colours of maximum contrast (white removed). Clusters beyond this list
+# reuse a colour with a different marker, so every cluster stays distinguishable.
+CATEGORICAL_COLORS = [
+    "#222222", "#E8B900", "#875692", "#F38400", "#A1CAF1", "#BE0032", "#C2B280",
+    "#848482", "#008856", "#E68FAC", "#0067A5", "#F99379", "#604E97", "#F6A600",
+    "#B3446C", "#DCD300", "#882D17", "#8DB600", "#654522", "#E25822", "#2B3D26",
+]
+CATEGORICAL_MARKERS = ["o", "^", "s", "D"]
 
 
+def load_embeddings(path) -> pd.DataFrame:
+    """Read the SNAP subreddit embeddings file.
 
+    The file has no header row, so it is read with header=None (otherwise the
+    first subreddit would be used as column names and lost). Columns are named
+    'subreddit' and 'dim_0' ... 'dim_299'.
+    """
+    emb = pd.read_csv(path, header=None)
+    if emb.shape[1] != EMBEDDING_DIM + 1:
+        raise ValueError(f"expected {EMBEDDING_DIM + 1} columns, got {emb.shape[1]}")
+    emb.columns = [ID_COL] + EMB_COLS
+    emb[ID_COL] = emb[ID_COL].astype(str).str.lower()
+    return emb
+
+
+def _embedding_matrix(df: pd.DataFrame) -> np.ndarray:
+    """The dim_* columns as an array, with a clear error for frames not made by load_embeddings."""
+    if not set(EMB_COLS).issubset(df.columns):
+        raise ValueError(
+            "embedding columns 'dim_0'...'dim_299' not found: load the file with "
+            "fn.load_embeddings(path) instead of pd.read_csv (the file has no header row)"
+        )
+    return df[EMB_COLS].to_numpy()
+
+
+def cluster_style(cluster_id: int) -> tuple[str, str]:
+    """(colour, marker) for a cluster id, from the categorical palette."""
+    n = len(CATEGORICAL_COLORS)
+    return CATEGORICAL_COLORS[cluster_id % n], CATEGORICAL_MARKERS[(cluster_id // n) % len(CATEGORICAL_MARKERS)]
 
 
 def find_clusters(df, n_clusters=10):
@@ -467,63 +559,33 @@ def find_clusters(df, n_clusters=10):
     Groups communities using K-means on L2-normalized embeddings.
 
     Parameters:
-        df (pd.DataFrame): Community names in the first column,
-                           embeddings in the remaining columns.
+        df (pd.DataFrame): Output of load_embeddings ('subreddit' + 'dim_*' columns).
         n_clusters (int): Number of clusters to create.
 
     Returns:
-        pd.DataFrame: Original DataFrame with an additional 'cluster' column.
+        pd.DataFrame: Copy of df with an additional 'cluster' column.
     """
-
-    # Select and normalize embeddings
-    X = normalize(df.iloc[:, 1:], norm="l2")
-
-    # Apply K-means
+    X = normalize(_embedding_matrix(df), norm="l2")
     kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
-    clusters = kmeans.fit_predict(X)
-
-    # Add cluster labels
     clustered_df = df.copy()
-    clustered_df["cluster"] = clusters
-
+    clustered_df["cluster"] = kmeans.fit_predict(X)
     return clustered_df
 
 
-def links_in_cluster(
-    links: pd.DataFrame,
-    clustered_df: pd.DataFrame,
-    cluster_id: int,
-    mode: str = "both",
-    cluster_col: str = "cluster",
-) -> pd.DataFrame:
+def cluster_summary(clustered_df, activity: pd.Series | None = None, n_examples: int = 8):
+    """One row per cluster: size and example members.
+
+    If `activity` (subreddit -> link count) is given, the examples are the most
+    active members, which are usually the easiest to recognise.
     """
-    Keeps only the hyperlinks involving subreddits of a given cluster.
-
-    Parameters:
-        links (pd.DataFrame): Hyperlinks with SOURCE_SUBREDDIT / TARGET_SUBREDDIT columns.
-        clustered_df (pd.DataFrame): Output of find_clusters (subreddit names in the
-                                     first column, cluster labels in cluster_col).
-        cluster_id (int): The cluster to keep.
-        mode (str): "both"   -> source AND target in the cluster (intra-cluster links)
-                    "source" -> source in the cluster
-                    "target" -> target in the cluster
-                    "either" -> source OR target in the cluster
-        cluster_col (str): Name of the column holding the cluster labels.
-
-    Returns:
-        pd.DataFrame: Filtered hyperlinks.
-    """
-    names = clustered_df.loc[clustered_df[cluster_col] == cluster_id, clustered_df.columns[0]]
-    members = set(names.astype(str).str.lower())
-
-    src = links["SOURCE_SUBREDDIT"].astype(str).str.lower().isin(members)
-    tgt = links["TARGET_SUBREDDIT"].astype(str).str.lower().isin(members)
-
-    masks = {"both": src & tgt, "source": src, "target": tgt, "either": src | tgt}
-    if mode not in masks:
-        raise ValueError(f"mode must be one of {list(masks)}, got {mode!r}")
-
-    return links[masks[mode]].reset_index(drop=True)
+    rows = []
+    for cid, group in clustered_df.groupby("cluster"):
+        names = group[ID_COL]
+        if activity is not None:
+            names = names.iloc[np.argsort(-names.map(activity).fillna(0).to_numpy(), kind="stable")]
+        rows.append({"cluster": cid, "n_communities": len(group),
+                     "examples": ", ".join(names.head(n_examples))})
+    return pd.DataFrame(rows).set_index("cluster")
 
 
 def links_in_cluster(
@@ -538,8 +600,7 @@ def links_in_cluster(
 
     Parameters:
         links (pd.DataFrame): Hyperlinks with SOURCE_SUBREDDIT / TARGET_SUBREDDIT columns.
-        clustered_df (pd.DataFrame): Output of find_clusters (subreddit names in the
-                                     first column, cluster labels in cluster_col).
+        clustered_df (pd.DataFrame): Output of find_clusters.
         cluster_id (int): The cluster to keep.
         mode (str): "both"   -> source AND target in the cluster (intra-cluster links)
                     "source" -> source in the cluster
@@ -550,7 +611,7 @@ def links_in_cluster(
     Returns:
         pd.DataFrame: Filtered hyperlinks.
     """
-    names = clustered_df.loc[clustered_df[cluster_col] == cluster_id, clustered_df.columns[0]]
+    names = clustered_df.loc[clustered_df[cluster_col] == cluster_id, ID_COL]
     members = set(names.astype(str).str.lower())
 
     src = links["SOURCE_SUBREDDIT"].astype(str).str.lower().isin(members)
@@ -563,146 +624,58 @@ def links_in_cluster(
     return links[masks[mode]].reset_index(drop=True)
 
 
-def plot_clusters_umap(clustered_df, dimension=2):
+def plot_clusters_umap(clustered_df, dimension=2, point_size=4, title="Subreddit embeddings, UMAP projection"):
     """
-    Visualizes communities and their clusters using a 2D or 3D UMAP projection.
-    Displays each cluster number at its center.
+    Projects the embeddings to 2D (or 3D) with UMAP and colours points by cluster.
+
+    UMAP keeps nearby points nearby, so tight groups are communities with similar
+    users. Distances between far-apart groups and the axes themselves have no
+    direct meaning.
 
     Parameters:
-        clustered_df (pd.DataFrame): DataFrame with community names in the first
-                                     column, embeddings in the remaining columns,
-                                     and a 'cluster' column.
-        dimension (int): Number of dimensions (2 or 3).
+        clustered_df (pd.DataFrame): Output of find_clusters.
+        dimension (int): 2 or 3.
+        point_size (float): Marker size.
+        title (str): Plot title.
 
     Returns:
-        None: Displays a UMAP scatter plot.
+        (fig, coords): The figure and the UMAP coordinates (n x dimension).
     """
+    if dimension not in (2, 3):
+        raise ValueError("dimension must be 2 or 3")
 
-    # Select embedding vectors
-    X = clustered_df.iloc[:, 1:-1]
+    # On umap-learn >= 0.6, compatibility_layout=True keeps the 0.5.x layout (and
+    # silences its FutureWarning); older versions don't accept the argument.
+    # n_jobs=1 is what random_state forces anyway.
+    umap_kwargs = dict(n_components=dimension, metric="cosine", random_state=42, n_jobs=1)
+    if "compatibility_layout" in inspect.signature(umap.UMAP.__init__).parameters:
+        umap_kwargs["compatibility_layout"] = True
+    coords = umap.UMAP(**umap_kwargs).fit_transform(_embedding_matrix(clustered_df))
+    labels = clustered_df["cluster"].to_numpy()
 
-    # Ensure dimension is either 2 or 3
-    if dimension not in [2, 3]:
-        dimension = 2
+    fig = plt.figure(figsize=(12, 9))
+    ax = fig.add_subplot(111, projection="3d" if dimension == 3 else None)
 
-    # Apply UMAP
-    coords = umap.UMAP(
-        n_components=dimension,
-        metric="cosine",
-        random_state=42
-    ).fit_transform(X)
+    for cid in np.unique(labels):
+        mask = labels == cid
+        color, marker = cluster_style(int(cid))
+        pts = [coords[mask, d] for d in range(dimension)]
+        ax.scatter(*pts, s=point_size, color=color, marker=marker, alpha=0.7,
+                   label=f"{cid} (n={mask.sum()})", linewidths=0)
+        center = [np.median(p) for p in pts]
+        ax.text(*center, str(cid), fontsize=9, fontweight="bold", ha="center", va="center",
+                bbox=dict(facecolor="white", alpha=0.8, edgecolor=color, lw=1.5))
 
-    n_clusters = clustered_df["cluster"].nunique()
-
-    cmap = plt.get_cmap("tab20", n_clusters)
-    
-    norm = mcolors.BoundaryNorm(
-    np.arange(-0.5, n_clusters + 0.5, 1),
-    cmap.N)
-
-    # Create cluster labels
-    labels = clustered_df["cluster"]
-
-    if dimension == 2:
-        fig = plt.figure(figsize=(12, 9))
-        ax = fig.add_subplot(111)
-
-        scatter = plt.scatter(
-            coords[:, 0], coords[:, 1],
-            c=labels,
-            cmap=cmap,
-            norm=norm,
-            s=2
-        )
-
-        # Add cluster numbers at their centers
-        for cluster_id in labels.unique():
-            mask = labels == cluster_id
-            center_x = coords[mask, 0].mean()
-            center_y = coords[mask, 1].mean()
-
-            ax.text(
-                center_x, center_y,
-                str(cluster_id),
-                fontsize=12,
-                fontweight="bold",
-                ha="center",
-                va="center",
-                bbox=dict(facecolor="white", alpha=0.8, edgecolor="black")
-            )
-
-        ax.set_xlabel("UMAP 1")
-        ax.set_ylabel("UMAP 2")
-        ax.set_title("Reddit communities - UMAP clusters")
-        
-
-
-    else:
-        fig = plt.figure(figsize=(12, 9))
-        ax = fig.add_subplot(111, projection="3d")
-
-        scatter = ax.scatter(
-            coords[:, 0], coords[:, 1], coords[:, 2],
-            c=labels,
-            cmap=cmap,
-            norm=norm,
-            s=2
-        )
-
-        # Add cluster numbers at their centers
-        for cluster_id in labels.unique():
-            mask = labels == cluster_id
-            center_x = coords[mask, 0].mean()
-            center_y = coords[mask, 1].mean()
-            center_z = coords[mask, 2].mean()
-
-            ax.text(
-                center_x, center_y, center_z,
-                str(cluster_id),
-                fontsize=8,
-                fontweight="bold",
-                bbox=dict(facecolor="white", alpha=0.8)
-            )
-
-        ax.set_xlabel("UMAP 1")
-        ax.set_ylabel("UMAP 2")
+    ax.set_xlabel("UMAP 1")
+    ax.set_ylabel("UMAP 2")
+    if dimension == 3:
         ax.set_zlabel("UMAP 3")
-        ax.set_title("Reddit communities - UMAP clusters")
+    ax.set_title(title)
+    ax.legend(title="Cluster", loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=8,
+              markerscale=8 / max(point_size, 1) ** 0.5, ncol=1 + (len(np.unique(labels)) > 15))
+    fig.tight_layout()
+    return fig, coords
 
-    plt.colorbar(
-        scatter,
-        ax=ax,
-        ticks=np.arange(n_clusters),
-        boundaries=np.arange(-0.5, n_clusters + 0.5, 1),
-        spacing="uniform",
-        label="Cluster number")
-    
-    plt.show()
-
-
-
-def create_knn_graph(knn_df):
-    """
-    Creates a graph of Reddit communities based on their K nearest neighbors.
-
-    Parameters:
-        knn_df (pd.DataFrame): Output of find_knn(), containing subreddit
-                               names and their nearest neighbors.
-
-    Returns:
-        nx.Graph: Network graph with communities as nodes
-    """
-
-    G = nx.Graph()
-
-    # Creation of the graph, communities by communities
-    for _, row in knn_df.iterrows():
-        source = row["subreddit"]
-
-        for neighbor in row["neighbors"]:
-            G.add_edge(source, neighbor)
-
-    return G
 
 def find_knn(df, k=5):
     """
@@ -710,92 +683,92 @@ def find_knn(df, k=5):
     using cosine similarity between their embeddings.
 
     Parameters:
-        df (pd.DataFrame): Community names in the first column,
-                           embeddings in the remaining columns.
+        df (pd.DataFrame): Output of load_embeddings (or a row subset of it).
         k (int): Number of nearest neighbors to find.
 
     Returns:
         pd.DataFrame: Table containing each community and its k nearest neighbors.
     """
+    names = df[ID_COL].to_numpy()
+    X = _embedding_matrix(df)
+    _, indices = NearestNeighbors(n_neighbors=k + 1, metric="cosine").fit(X).kneighbors(X)
+    # column 0 is the community itself
+    return pd.DataFrame({"subreddit": names, "neighbors": [list(names[row[1:]]) for row in indices]})
 
-    # Extract community names and embeddings
-    names = df.iloc[:, 0]
-    X = df.iloc[:, 1:]
 
-    # Fit nearest neighbors model
-    knn = NearestNeighbors(n_neighbors=k + 1, metric="cosine")
-    knn.fit(X)
+def create_knn_graph(knn_df):
+    """
+    Creates an undirected graph with an edge between each community and each
+    of its k nearest neighbours.
 
-    # Find nearest neighbors
-    distances, indices = knn.kneighbors(X)
+    Parameters:
+        knn_df (pd.DataFrame): Output of find_knn().
 
-    # Create results
-    results = []
-
-    for i in range(len(names)):
-        neighbors = []
-
-        for j in range(1, k + 1):  # Skip the community itself
-            neighbors.append(names.iloc[indices[i, j]])
-
-        results.append({
-            "subreddit": names.iloc[i],
-            "neighbors": neighbors
-        })
-
-    return pd.DataFrame(results)
+    Returns:
+        nx.Graph: Network graph with communities as nodes.
+    """
+    G = nx.Graph()
+    for source, neighbors in zip(knn_df["subreddit"], knn_df["neighbors"]):
+        G.add_node(source)
+        G.add_edges_from((source, n) for n in neighbors)
+    return G
 
 
 def plot_knn_graph(G, shownames=True, font=7, title="KNN graph",
-                   highlighted_communities=None):
+                   highlighted_communities=None, clusters: dict | None = None,
+                   highlight_label="highlighted", seed=42):
     """
-    Visualizes a KNN graph of Reddit communities.
+    Draws a kNN graph with a force-directed (spring) layout: linked nodes attract,
+    all nodes repel, so densely connected groups of similar communities end up close.
+
     Parameters:
-        G (nx.Graph): NetworkX graph containing communities and weighted edges.
-        shownames (boolean)   : true to show names, false to hide them
-        font (int) : fontsize of the names
-        title (string) : title of the graph
-        highlighted_communities (list): Communities to highlight in red.
+        G (nx.Graph): Output of create_knn_graph.
+        shownames (bool): Show node names.
+        font (int): Font size of the names.
+        title (str): Title of the plot.
+        highlighted_communities (list): Communities drawn larger, with a red outline.
+        clusters (dict): Optional subreddit -> cluster id, used to colour nodes by
+                         cluster with a categorical legend.
+        highlight_label (str): Legend label for highlighted communities.
 
     Returns:
-        None: Displays the graph.
-
+        fig: The figure.
     """
+    from matplotlib.lines import Line2D
 
-    plt.figure(figsize=(14, 10))
+    fig, ax = plt.subplots(figsize=(14, 10))
+    pos = nx.spring_layout(G, seed=seed)
+    nx.draw_networkx_edges(G, pos, alpha=0.3, width=0.5, ax=ax)
 
-    # Calculate node positions
-    pos = nx.spring_layout(G, weight="weight", seed=42)
-
-    # Draw edges
-    nx.draw_networkx_edges(
-        G, pos,
-        alpha=0.3,
-        width=0.5
-    )
-
-    # Define node colors
-    highlighted_communities = highlighted_communities or []
-
-    node_colors = [
-        "red" if node in highlighted_communities else "steelblue"
-        for node in G.nodes()
-    ]
-
-    # Draw nodes
-    nx.draw_networkx_nodes(
-        G, pos,
-        node_size=10,
-        node_color=node_colors
-    )
-
-    # Show names
+    highlighted = set(highlighted_communities or [])
+    nodes = list(G.nodes())
+    if clusters is not None:
+        colors = [cluster_style(int(clusters[n]))[0] if n in clusters else "lightgrey" for n in nodes]
+    else:
+        colors = ["steelblue"] * len(nodes)
+    sizes = [60 if n in highlighted else 20 for n in nodes]
+    edgecolors = ["red" if n in highlighted else "none" for n in nodes]
+    nx.draw_networkx_nodes(G, pos, nodelist=nodes, node_size=sizes, node_color=colors,
+                           edgecolors=edgecolors, linewidths=1.5, ax=ax)
     if shownames:
-        nx.draw_networkx_labels(G, pos, font_size=font)
+        nx.draw_networkx_labels(G, pos, font_size=font, ax=ax)
 
-    plt.title(title)
-    plt.axis("off")
-    plt.show()
+    handles = []
+    if clusters is not None:
+        present = sorted({int(clusters[n]) for n in nodes if n in clusters})
+        handles += [Line2D([], [], ls="", marker="o", color=cluster_style(c)[0], label=f"cluster {c}")
+                    for c in present]
+    if highlighted:
+        handles.append(Line2D([], [], ls="", marker="o", markerfacecolor="white",
+                              markeredgecolor="red", markeredgewidth=1.5, label=highlight_label))
+    if handles:
+        ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=8)
+
+    ax.set_title(title)
+    ax.axis("off")
+    fig.tight_layout()
+    return fig
+
 
 def find_negative_communities(df, threshold):
     """
