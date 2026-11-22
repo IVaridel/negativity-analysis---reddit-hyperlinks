@@ -596,3 +596,126 @@ def animate_network(links: pd.DataFrame, base: nx.DiGraph, pos: dict, *,
     cax = fig.add_axes([0.9, 0.55, 0.015, 0.3])
     fig.colorbar(sm, cax=cax).set_label("smoothed negative share this month\n(fill: sent, ring: received)", fontsize=8)
     return FuncAnimation(fig, frame, frames=len(periods), interval=interval, blit=False)
+
+
+# --------------------------------------------------------------------------
+# Sent vs received negativity (scatter)
+# --------------------------------------------------------------------------
+INK = {"primary": "#0b0b0b", "secondary": "#52514e", "muted": "#8a8984",
+       "grid": "#e6e5e1", "surface": "#fcfcfb", "point": "#b9b8b3"}
+SENDER_COLOUR = "#eb6834"      # reference palette slot 2 (orange)
+TARGET_COLOUR = "#2a78d6"      # reference palette slot 1 (blue)
+
+
+def place_labels(ax, points: dict, fontsize: float = 8, color: str = "#0b0b0b",
+                 pad_pt: float = 5, avoid_xy=None):
+    """Label points without overlaps: try 8 positions around each point, keep the first
+    whose text box overlaps no earlier label (and, if given, the fewest `avoid_xy` points).
+    points: {label: (x, y)} in data coordinates.
+    """
+    fig = ax.figure
+    r = fig.canvas.get_renderer()
+    cands = [(1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1)]
+    placed = []
+    axbb = ax.get_window_extent(r)
+    avoid = ax.transData.transform(np.asarray(avoid_xy)) if avoid_xy is not None else None
+    for name, (x, y) in points.items():
+        best, best_cost = None, None
+        for dx, dy in cands:
+            t = ax.annotate(name, (x, y), xytext=(dx * pad_pt, dy * pad_pt),
+                            textcoords="offset points", fontsize=fontsize, color=color,
+                            ha={1: "left", -1: "right", 0: "center"}[dx],
+                            va={1: "bottom", -1: "top", 0: "center"}[dy], zorder=5)
+            bb = t.get_window_extent(r).expanded(1.05, 1.15)
+            cost = 1000 * sum(bb.overlaps(o) for o in placed)
+            if bb.x0 < axbb.x0 or bb.x1 > axbb.x1 or bb.y0 < axbb.y0 or bb.y1 > axbb.y1:
+                cost += 500                          # keep labels inside the plot area
+            if avoid is not None:
+                cost += int(((avoid[:, 0] > bb.x0) & (avoid[:, 0] < bb.x1) &
+                             (avoid[:, 1] > bb.y0) & (avoid[:, 1] < bb.y1)).sum())
+            if best_cost is None or cost < best_cost:
+                if best is not None:
+                    best.remove()
+                best, best_cost, best_bb = t, cost, bb
+            else:
+                t.remove()
+            if cost == 0:
+                break
+        placed.append(best_bb)
+
+
+def plot_sent_vs_received(nodes: pd.DataFrame, subreddits, ax=None, *, n_highlight: int = 5,
+                          min_links: int = 100,
+                          title: str | None = None, caption: str | None = None,
+                          lim: tuple | None = None, smin: float = 20, smax: float = 260,
+                          smin_highlight: float = 60):
+    """Scatter of smoothed negativity sent (x) vs received (y), one dot per subreddit.
+
+    Above the diagonal = receives a larger negative share than it sends. Grey dots for
+    everyone; the `n_highlight` subreddits furthest below / above the diagonal are
+    coloured (orange = mainly sender, blue = mainly target) and labelled. Only
+    subreddits with >= min_links links sent AND received can be highlighted, so a
+    'received' share that is mostly prior does not get singled out.
+    Dot area = sqrt(total links). Returns (ax, spearman result, table of highlights).
+    """
+    from scipy import stats
+
+    d = nodes.loc[list(subreddits), ["out", "in", "total", "p_tilde", "p_tilde_in"]].copy()
+    d["gap"] = d["p_tilde_in"] - d["p_tilde"]
+    r = stats.spearmanr(d["p_tilde"], d["p_tilde_in"])
+    if ax is None:
+        _, ax = plt.subplots(figsize=(6.5, 6.5))
+
+    v = np.sqrt(d["total"].to_numpy(float))
+    size = smin + (v - v.min()) / ((v.max() - v.min()) or 1) * (smax - smin)
+    eligible = d[(d["out"] >= min_links) & (d["in"] >= min_links)]
+    senders = eligible.nsmallest(n_highlight, "gap").index
+    targets = eligible.nlargest(n_highlight, "gap").index
+    colour = np.where(d.index.isin(senders), SENDER_COLOUR,
+                      np.where(d.index.isin(targets), TARGET_COLOUR, INK["point"]))
+    hi = d.index.isin(senders.union(targets))
+    size = np.where(hi, np.maximum(size, smin_highlight), size)   # >= ~8px highlighted dots
+    order = np.argsort(-size)                        # big dots first, small on top
+    for mask, z in [(~hi, 2), (hi, 3)]:              # highlights above the grey cloud
+        o = [i for i in order if mask[i]]
+        ax.scatter(d["p_tilde"].to_numpy()[o], d["p_tilde_in"].to_numpy()[o], s=size[o],
+                   c=colour[o], edgecolors=INK["surface"], linewidths=1.5, zorder=z)
+
+    lo = 0 if lim is None else lim[0]
+    hi_lim = (max(d["p_tilde"].max(), d["p_tilde_in"].max()) * 1.08) if lim is None else lim[1]
+    ax.plot([lo, hi_lim], [lo, hi_lim], color=INK["muted"], lw=1, zorder=1)
+    ax.annotate("sends = receives", (hi_lim * 0.97, hi_lim * 0.97), xytext=(-3, 3),
+                textcoords="offset points", rotation=45, ha="right", va="bottom",
+                fontsize=8, color=INK["secondary"], rotation_mode="anchor")
+    ax.set_xlim(lo, hi_lim); ax.set_ylim(lo, hi_lim); ax.set_aspect("equal")
+
+    pts = {n: tuple(d.loc[n, ["p_tilde", "p_tilde_in"]]) for n in senders.union(targets)}
+    place_labels(ax, pts, color=INK["primary"],
+                 avoid_xy=d[["p_tilde", "p_tilde_in"]].to_numpy())
+
+    pct = plt.FuncFormatter(lambda t, _: f"{t:.0%}")
+    ax.xaxis.set_major_formatter(pct); ax.yaxis.set_major_formatter(pct)
+    ax.set_xlabel("negative share of links SENT (smoothed)", color=INK["secondary"])
+    ax.set_ylabel("negative share of links RECEIVED (smoothed)", color=INK["secondary"])
+    ax.grid(True, color=INK["grid"], lw=0.8, zorder=0)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(INK["grid"])
+    ax.tick_params(colors=INK["secondary"], labelsize=8)
+    ax.legend(handles=[
+        Line2D([], [], marker="o", ls="", ms=8, mfc=SENDER_COLOUR, mec=INK["surface"],
+               label=f"{n_highlight} most sender-heavy (≥ {min_links} links each way)"),
+        Line2D([], [], marker="o", ls="", ms=8, mfc=TARGET_COLOUR, mec=INK["surface"],
+               label=f"{n_highlight} most target-heavy (≥ {min_links} links each way)"),
+        Line2D([], [], marker="o", ls="", ms=8, mfc=INK["point"], mec=INK["surface"],
+               label="other subreddits (area = activity)")],
+        loc="upper left", fontsize=8, frameon=False, labelcolor=INK["primary"])
+    ax.set_title(title or f"Spearman ρ = {r.statistic:.2f} (n = {len(d)})", fontsize=10,
+                 color=INK["primary"], loc="left")
+    if caption:
+        ax.text(0, -0.13, caption, transform=ax.transAxes, fontsize=7.5, va="top",
+                color=INK["secondary"], wrap=True)
+    table = d.loc[senders.union(targets), ["out", "in", "p_tilde", "p_tilde_in", "gap"]]
+    return ax, r, table.sort_values("gap")
