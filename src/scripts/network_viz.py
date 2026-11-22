@@ -307,7 +307,7 @@ def cluster_colours(n_clusters: int = N_CLUSTERS) -> dict:
     return pal
 
 
-def curved_edge(p, q, rad: float = 0.15, n: int = 16) -> np.ndarray:
+def curved_edge(p, q, rad: float = 0.15, n: int = 40) -> np.ndarray:
     """Quadratic Bezier from p to q bending to the RIGHT of the direction p->q.
 
     With this convention A->B and B->A are two separate arcs, so direction can be read
