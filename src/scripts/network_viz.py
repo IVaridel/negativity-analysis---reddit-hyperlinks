@@ -102,19 +102,26 @@ def smoothed_share(k, n, alpha: float, beta: float):
 
 
 def node_negativity(links: pd.DataFrame, prior: tuple[float, float] | None = None) -> pd.DataFrame:
-    """Per subreddit: out/in link counts, raw and smoothed negative share of OUTGOING links.
+    """Per subreddit: link counts and raw / smoothed negative shares, sent and received.
 
-    Columns: out, in, total, neg_out, neg_in, p_hat, p_tilde.
-    p_tilde = (neg_out + alpha) / (out + alpha + beta); subreddits that send no links
-    get the prior mean. Returns the prior used in .attrs["prior"].
+    Columns: out, in, total, neg_out, neg_in,
+             p_hat, p_tilde        (links SENT:     neg_out / out, smoothed)
+             p_hat_in, p_tilde_in  (links RECEIVED: neg_in / in, smoothed)
+    Sent and received shares get separate empirical-Bayes priors (same global mean,
+    different spread), stored in .attrs["prior"] and .attrs["prior_in"]. A subreddit
+    that never sends (or receives) gets the prior mean on that side.
     """
     t = fn.subreddit_table(links)[["out", "in", "total", "neg_out", "neg_in"]].copy()
     if prior is None:
         prior = beta_prior(t["neg_out"], t["out"])
+    prior_in = beta_prior(t["neg_in"], t["in"])
     a, b = prior
     t["p_hat"] = t["neg_out"] / t["out"].where(t["out"] > 0)
     t["p_tilde"] = smoothed_share(t["neg_out"], t["out"], a, b)
+    t["p_hat_in"] = t["neg_in"] / t["in"].where(t["in"] > 0)
+    t["p_tilde_in"] = smoothed_share(t["neg_in"], t["in"], *prior_in)
     t.attrs["prior"] = prior
+    t.attrs["prior_in"] = prior_in
     return t
 
 
@@ -148,6 +155,7 @@ def build_graph(links: pd.DataFrame, nodes: pd.DataFrame | None = None,
     attrs = nodes.loc[nodes.index.intersection(list(G.nodes))].to_dict("index")
     nx.set_node_attributes(G, attrs)
     G.graph["prior"] = (a, b)
+    G.graph["prior_in"] = nodes.attrs.get("prior_in", (a, b))
     return G
 
 
@@ -320,20 +328,46 @@ def node_sizes(G, attr: str = "total", smin: float = 8, smax: float = 400) -> np
     return smin + (v - v.min()) / (v.max() - v.min()) * (smax - smin)
 
 
+def tapered_segments(paths: list, widths_at_source, taper=(1.0, 0.12)):
+    """Split each path into its segments with widths shrinking from source to target.
+
+    Returns (segments, widths, path_index) for one LineCollection: the edge is wide
+    where it leaves the sender and thin where it reaches the receiver.
+    """
+    segs, widths, idx = [], [], []
+    for i, (P, w0) in enumerate(zip(paths, widths_at_source)):
+        P = np.asarray(P, float)
+        if len(P) < 2:
+            continue
+        segs.append(np.stack([P[:-1], P[1:]], axis=1))
+        widths.append(w0 * np.linspace(taper[0], taper[1], len(P) - 1))
+        idx.append(np.full(len(P) - 1, i))
+    if not segs:
+        return np.empty((0, 2, 2)), np.empty(0), np.empty(0, int)
+    return np.concatenate(segs), np.concatenate(widths), np.concatenate(idx)
+
+
 def draw_network(G: nx.DiGraph, pos: dict, ax=None, *,
                  node_attr: str = "p_tilde", vmin: float | None = None,
                  vmax: float | None = None, cmap: str = "Reds",
                  edge_mode: str = "binary", neg_threshold: float = 0.3,
                  edge_alpha_range=(0.03, 0.5), edge_width: float = 0.6,
                  rad: float = 0.15, edge_paths: dict | None = None,
-                 outline_clusters: bool = True,
+                 taper: tuple | None = (4.0, 0.15),
+                 node_style: str = "sent_received", in_attr: str = "p_tilde_in",
+                 ring_frac: float = 0.45, outline_clusters: bool = True,
                  labels: int | list = 0, title: str | None = None,
                  caption: str | None = None, colorbar: bool = True):
     """Draw the negativity network.
 
-    Nodes: fill = `node_attr` on a sequential red map, size = sqrt(total links),
-    outline = topic cluster (categorical) if outline_clusters.
-    Edges: curved (bend right = direction), opacity = log(links);
+    Nodes: size = sqrt(total links).
+      node_style="sent_received": fill = negativity of links SENT (`node_attr`), thick
+      ring = negativity of links RECEIVED (`in_attr`), same colour scale for both;
+      ring_frac = ring width as a share of the node radius.
+      node_style="single": fill = `node_attr` only.
+      outline_clusters: thin halo in the topic-cluster colour (categorical).
+    Edges: curved (bend right), opacity = log(links); taper=(w_source, w_target) as
+      multiples of edge_width -> wide at the sender, thin at the receiver (None = uniform).
     edge_mode="binary" -> red if smoothed negative share > neg_threshold else grey,
     edge_mode="gradient" -> colour by smoothed negative share.
     edge_paths: {(u, v): array} precomputed paths (e.g. bundle_edges); edges
@@ -345,8 +379,11 @@ def draw_network(G: nx.DiGraph, pos: dict, ax=None, *,
     fig = ax.figure
     nodes = list(G.nodes)
     vals = np.array([G.nodes[n].get(node_attr, np.nan) for n in nodes], float)
-    vmin = np.nanpercentile(vals, 2) if vmin is None else vmin
-    vmax = np.nanpercentile(vals, 98) if vmax is None else vmax
+    two = node_style == "sent_received"
+    vals_in = np.array([G.nodes[n].get(in_attr, np.nan) for n in nodes], float) if two else vals
+    both = np.concatenate([vals, vals_in])
+    vmin = np.nanpercentile(both, 2) if vmin is None else vmin
+    vmax = np.nanpercentile(both, 98) if vmax is None else vmax
     norm = plt.Normalize(vmin, vmax)
     cm = plt.get_cmap(cmap)
 
@@ -365,46 +402,74 @@ def draw_network(G: nx.DiGraph, pos: dict, ax=None, *,
         paths = edge_paths or {}
         segs = [paths[(u, v)] if (u, v) in paths else curved_edge(pos[u], pos[v], rad)
                 for u, v, _ in edges]
-        ax.add_collection(LineCollection(segs, colors=colours, linewidths=edge_width,
-                                         zorder=1, capstyle="round"))
+        if taper:
+            pieces, widths, idx = tapered_segments(segs, np.full(len(segs), edge_width), taper)
+            ax.add_collection(LineCollection(pieces, colors=colours[idx], linewidths=widths,
+                                             zorder=1, capstyle="butt"))
+        else:
+            ax.add_collection(LineCollection(segs, colors=colours, linewidths=edge_width,
+                                             zorder=1, capstyle="round"))
 
     # ---- nodes
     sizes = node_sizes(G)
     order = np.argsort(sizes)[::-1]                         # small nodes on top
     xy = np.array([pos[n] for n in nodes])
-    if outline_clusters and "cluster" in G.nodes[nodes[0]]:
-        cl = np.array([G.nodes[n]["cluster"] for n in nodes])
-        pal = cluster_colours()
-        edgecolors = [pal[c] for c in cl[order]]
+    diam = np.sqrt(sizes)                                   # marker diameter in points
+    if two:
+        ring_lw = ring_frac * diam / 2                      # ring drawn as a thick marker edge
+        node_edge = cm(norm(np.nan_to_num(vals_in, nan=vmin)))
     else:
-        edgecolors = "black"
+        ring_lw = np.full(len(nodes), 0.4)
+        node_edge = np.tile((0.2, 0.2, 0.2, 1.0), (len(nodes), 1))
+    if outline_clusters and "cluster" in G.nodes[nodes[0]]:
+        cl = np.array([G.nodes[n].get("cluster", -1) for n in nodes])
+        pal = cluster_colours()
+        halo = (diam + ring_lw + 2.5) ** 2                  # just outside the ring
+        ax.scatter(xy[order, 0], xy[order, 1], s=halo[order], facecolors="none",
+                   edgecolors=[pal[c] for c in cl[order]], linewidths=1.3, zorder=2)
     sc = ax.scatter(xy[order, 0], xy[order, 1], s=sizes[order], c=vals[order], cmap=cm,
-                    norm=norm, edgecolors=edgecolors, linewidths=1.4, zorder=2)
+                    norm=norm, edgecolors=node_edge[order], linewidths=ring_lw[order],
+                    zorder=3)
 
     # ---- labels
     if isinstance(labels, int) and labels > 0:
         labels = [nodes[i] for i in np.argsort(sizes)[::-1][:labels]]
     for n in labels or []:
         ax.annotate(n, pos[n], fontsize=7, ha="center", va="bottom",
-                    xytext=(0, 4), textcoords="offset points", zorder=3)
+                    xytext=(0, 4), textcoords="offset points", zorder=4)
 
     # ---- legends / colourbar
     if colorbar:
         cb = fig.colorbar(sc, ax=ax, shrink=0.5, pad=0.01)
-        cb.set_label("smoothed share of negative outgoing links" if node_attr == "p_tilde"
-                     else node_attr)
+        cb.set_label("smoothed negative share\n(node fill: links sent, ring: links received)"
+                     if two else "smoothed share of negative outgoing links"
+                     if node_attr == "p_tilde" else node_attr)
+    handles = []
+    if two:
+        handles.append(Line2D([], [], marker="o", ls="", ms=11, mfc=cm(0.85), mec=cm(0.3),
+                              mew=3, label="fill = negativity sent, ring = received"))
     if edge_mode == "binary":
-        ax.legend(handles=[
-            Line2D([], [], color=(0.8, 0.1, 0.1), label=f"edge mostly negative (> {neg_threshold:.0%})"),
-            Line2D([], [], color=(0.55, 0.55, 0.55), label="other edges")],
-            loc="lower left", fontsize=8, frameon=False)
+        handles += [
+            Line2D([], [], color=(0.8, 0.1, 0.1), label=f"edge mostly negative (smoothed > {neg_threshold:.0%})"),
+            Line2D([], [], color=(0.55, 0.55, 0.55), label="other edges")]
+    if taper:
+        handles.append(Line2D([], [], color="none", label="edges: wide at sender, thin at receiver"))
     ax.set_aspect("equal")
     ax.autoscale_view()
     ax.axis("off")
     if title:
         ax.set_title(title)
+    # legend + caption go BELOW the axes so they never cover nodes
+    y = 0.0
+    if handles:
+        leg = ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(0, 0),
+                        ncols=2, fontsize=8, frameon=False, borderaxespad=0.2)
+        fig.canvas.draw_idle()
+        r = fig.canvas.get_renderer()
+        bb = leg.get_window_extent(r).transformed(ax.transAxes.inverted())
+        y = bb.y0
     if caption:
-        ax.text(0, -0.01, caption, transform=ax.transAxes, fontsize=8, va="top",
+        ax.text(0, y - 0.005, caption, transform=ax.transAxes, fontsize=8, va="top",
                 color="dimgrey", wrap=True)
     return fig, ax
 
@@ -441,10 +506,12 @@ def snapshot_graph(links_period: pd.DataFrame, base: nx.DiGraph) -> nx.DiGraph:
     H = nx.DiGraph()
     H.graph.update(base.graph)
     for n, d in base.nodes(data=True):
-        k = stats["neg_out"].get(n, 0) if stats is not None else 0
-        m = stats["out"].get(n, 0) if stats is not None else 0
+        get = (lambda col: stats[col].get(n, 0)) if stats is not None else (lambda col: 0)
+        k, m, ki, mi = get("neg_out"), get("out"), get("neg_in"), get("in")
         H.add_node(n, **(d | {"out_period": int(m), "neg_out_period": int(k),
-                              "p_tilde": smoothed_share(k, m, a, b)}))
+                              "in_period": int(mi), "neg_in_period": int(ki),
+                              "p_tilde": smoothed_share(k, m, a, b),
+                              "p_tilde_in": smoothed_share(ki, mi, *base.graph.get("prior_in", (a, b)))}))
     if len(links_period):
         e = (links_period.assign(neg=links_period["LINK_SENTIMENT"].eq(-1))
                          .groupby(["SOURCE_SUBREDDIT", "TARGET_SUBREDDIT"], observed=True)
@@ -514,14 +581,12 @@ def animate_network(links: pd.DataFrame, base: nx.DiGraph, pos: dict, *,
         ax.clear()
         H = snapshot_graph(groups.get(p, links.iloc[:0]), base)
         draw_network(H, pos, ax=ax, vmin=vmin, vmax=vmax, edge_paths=edge_paths,
-                     labels=labels, colorbar=False, edge_mode=edge_mode, **draw_kw)
+                     labels=labels, colorbar=False, edge_mode=edge_mode,
+                     caption=caption, **draw_kw)
         ax.set_xlim(lims[0][0], lims[1][0])
         ax.set_ylim(lims[0][1], lims[1][1])
         n_links = len(groups.get(p, []))
         ax.set_title(f"{p.strftime('%B %Y')}   ({n_links:,} links)", fontsize=13)
-        if caption:
-            ax.text(0, -0.01, caption, transform=ax.transAxes, fontsize=7, va="top",
-                    color="dimgrey")
         if cursor[0] is not None:
             cursor[0].remove()
         cursor[0] = axt.axvspan(p.start_time, p.end_time, color="tab:blue", alpha=0.2)
@@ -529,5 +594,5 @@ def animate_network(links: pd.DataFrame, base: nx.DiGraph, pos: dict, *,
 
     sm = plt.cm.ScalarMappable(norm=plt.Normalize(vmin, vmax), cmap=draw_kw.get("cmap", "Reds"))
     cax = fig.add_axes([0.9, 0.55, 0.015, 0.3])
-    fig.colorbar(sm, cax=cax).set_label("smoothed negative share (month)", fontsize=8)
+    fig.colorbar(sm, cax=cax).set_label("smoothed negative share this month\n(fill: sent, ring: received)", fontsize=8)
     return FuncAnimation(fig, frame, frames=len(periods), interval=interval, blit=False)
