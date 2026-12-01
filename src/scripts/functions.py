@@ -12,6 +12,8 @@ from sklearn.preprocessing import normalize
 import umap
 from sklearn.neighbors import NearestNeighbors
 import networkx as nx
+import matplotlib.colors as mcolors
+
 
 EXPECTED_COLUMNS = [
     "SOURCE_SUBREDDIT",
@@ -590,12 +592,13 @@ def cluster_palette(n: int) -> list:
 
 
 def plot_clusters_umap(clustered_df, dimension=2, labels: dict | None = None,
-                       point_size: float = 2, random_state: int = 42):
+                       point_size: float=2, random_state: int = 42):
     """
-    Visualizes communities and their clusters using a 2D or 3D UMAP projection.
+    Visualizes communities and their clusters using a 2D or 3D or 3D UMAP projection.
 
     UMAP is only a view of the embedding space: nearby points have similar
     audiences, but the picture alone does not validate the topics of the clusters.
+    Displays each cluster number at its center.
 
     Parameters:
         clustered_df (pd.DataFrame): community names in the first column,
@@ -699,18 +702,21 @@ def find_knn(df, k=5):
 
     return pd.DataFrame(results)
 
-def plot_knn_graph(G,shownames = True, font = 7, title = "KNN graph"):
+
+def plot_knn_graph(G, shownames=True, font=7, title="KNN graph",
+                   highlighted_communities=None):
     """
     Visualizes a KNN graph of Reddit communities.
-
     Parameters:
         G (nx.Graph): NetworkX graph containing communities and weighted edges.
         shownames (boolean)   : true to show names, false to hide them
         font (int) : fontsize of the names
         title (string) : title of the graph
+        highlighted_communities (list): Communities to highlight in red.
 
     Returns:
         None: Displays the graph.
+
     """
 
     plt.figure(figsize=(14, 10))
@@ -725,17 +731,46 @@ def plot_knn_graph(G,shownames = True, font = 7, title = "KNN graph"):
         width=0.5
     )
 
+    # Define node colors
+    highlighted_communities = highlighted_communities or []
+
+    node_colors = [
+        "red" if node in highlighted_communities else "steelblue"
+        for node in G.nodes()
+    ]
+
     # Draw nodes
     nx.draw_networkx_nodes(
         G, pos,
         node_size=10,
-        node_color="steelblue"
+        node_color=node_colors
     )
-    #show names
-    if shownames:
-        nx.draw_networkx_labels(G, pos, font_size= font)
 
+    # Show names
+    if shownames:
+        nx.draw_networkx_labels(G, pos, font_size=font)
 
     plt.title(title)
     plt.axis("off")
     plt.show()
+
+def find_negative_communities(df, threshold):
+    """
+    Finds communities with a proportion of negative messages above a threshold.
+
+    Parameters:
+        df (pd.DataFrame): DataFrame containing SOURCE_SUBREDDIT and LINK_SENTIMENT.
+        threshold (float): Minimum proportion of negative messages (between 0 and 1).
+
+    Returns:
+        list: Names of communities with a negative message ratio above the threshold.
+    """
+
+    # Calculate the proportion of negative messages for each community
+    negative_ratio = (
+        df.groupby("SOURCE_SUBREDDIT")["LINK_SENTIMENT"]
+        .apply(lambda x: (x == -1).sum() / len(x))
+    )
+
+    # Return communities above the threshold
+    return negative_ratio[negative_ratio > threshold].index.tolist()
