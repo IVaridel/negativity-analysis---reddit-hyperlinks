@@ -1,0 +1,1056 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Negativity network 3D __VERSION__</title>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --surface: #ffffff; --surface-2: #f5f5f4; --border: #dcdcd8; --grid: #ececea;
+    --text-primary: #191919; --text-secondary: #666666; --accent: #257de0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --surface: #191919; --surface-2: #232322; --border: #3a3a38; --grid: #2c2c2a;
+      --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface: #191919; --surface-2: #232322; --border: #3a3a38; --grid: #2c2c2a;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--surface); color: var(--text-primary);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--text-secondary); margin: 0 0 12px; max-width: 70em; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end;
+              padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border);
+              border-radius: 8px; }
+  .controls label { display: flex; flex-direction: column; font-size: 12px;
+                    color: var(--text-secondary); gap: 2px; }
+  select, input[type=number], button {
+    font: inherit; color: var(--text-primary); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+  input[type=number] { width: 5.5em; }
+  button { cursor: pointer; min-width: 2.4em; }
+  button:hover { border-color: var(--accent); }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 6px 6px 0; }
+  .seg button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .check { flex-direction: row !important; align-items: center; gap: 6px !important;
+           color: var(--text-primary) !important; font-size: 13px !important; }
+  .timebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
+  .timebar input[type=range] { flex: 1 1 240px; accent-color: var(--accent); }
+  #winlabel { font-weight: 600; min-width: 13em; font-variant-numeric: tabular-nums; }
+  #main { width: 100%; height: 700px; }
+  #series { width: 100%; height: 260px; }
+  .caption { color: var(--text-secondary); font-size: 13px; margin: 4px 0 12px; max-width: 80em; }
+  details { margin-top: 8px; color: var(--text-secondary); max-width: 80em; }
+  details summary { cursor: pointer; color: var(--text-primary); }
+  [hidden] { display: none !important; }
+  @media (max-width: 700px) { #main { height: 520px; } }
+  #stage { position: relative; width: 100%; height: 720px; margin-top: 4px; border: 1px solid var(--border);
+           border-radius: 8px; overflow: hidden; background: var(--surface); }
+  #graph { position: absolute; inset: 0; }
+  #maptitle { position: absolute; left: 12px; top: 8px; font-weight: 600; font-size: 15px; pointer-events: none; }
+  #help { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: var(--text-secondary);
+          pointer-events: none; }
+  .overlay { position: absolute; right: 12px; background: color-mix(in srgb, var(--surface) 85%, transparent);
+             border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 11px; }
+  #cbar { top: 12px; display: flex; gap: 8px; align-items: stretch; }
+  #cbar .grad { width: 12px; height: 180px; border-radius: 2px; }
+  #cbar .ticks { position: relative; width: 108px; height: 180px; }
+  #cbar .ticks span { position: absolute; left: 0; transform: translateY(50%); white-space: nowrap; }
+  #cbar .title { font-weight: 600; margin-bottom: 6px; }
+  #legend { top: 250px; max-height: 300px; overflow: auto; }
+  #wlegend { bottom: 12px; }
+  #wlegend .note { color: var(--text-secondary); margin-bottom: 2px; }
+  #wlegend .wrow { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+  #heat { position: absolute; inset: 0; padding-top: 28px; }
+  #topctl { margin-top: 8px; }
+  #topctl .rng { display: flex; align-items: center; gap: 6px; color: var(--text-primary);
+                 font-variant-numeric: tabular-nums; }
+  #topctl input[type=range] { width: 120px; accent-color: var(--accent); }
+  #topctl .grouplabel { font-weight: 600; font-size: 12px; color: var(--text-primary); align-self: center; }
+  #livepanel { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end;
+               border-top: 1px dashed var(--border); padding-top: 8px; }
+  .version { font-size: 12px; font-weight: 600; color: var(--text-secondary); border: 1px solid var(--border);
+             border-radius: 10px; padding: 1px 8px; vertical-align: middle; margin-left: 6px; }
+  #legend div { display: flex; align-items: center; gap: 6px; line-height: 1.6; }
+  #legend i { width: 10px; height: 10px; border-radius: 50%; border: 3px solid; display: inline-block; }
+  .scene-tooltip { color: var(--text-primary) !important; background: var(--surface-2) !important;
+                   border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px !important;
+                   font: 12px/1.4 system-ui, sans-serif !important; }
+  @media (max-width: 700px) { #stage { height: 520px; } #legend { display: none; } }
+</style>
+</head>
+<body>
+<h1>Negativity in cross-subreddit links over time · 3D <span class="version">__VERSION__</span></h1>
+<p class="sub">Reddit hyperlink network (SNAP, Jan 2014 – Apr 2017). A link is <b>negative</b> (LINK_SENTIMENT = −1)
+or <b>non-negative</b> (+1). <b>Drag</b> to rotate, <b>scroll</b> to zoom, <b>right-drag</b> to pan.
+<b>Click</b> a node to isolate its edges; <b>double-click</b> a community to enter it. Positions come from the
+subreddit embeddings (close = similar audience) and stay fixed in every window.</p>
+
+<div class="controls">
+  <label>View
+    <span class="seg" id="view">
+      <button data-v="clusters">Between clusters</button>
+      <button data-v="zoom">Inside a cluster</button>
+      <button data-v="top">Top subreddits</button>
+    </span>
+  </label>
+  <label id="clusterbox">Cluster <select id="cluster"></select></label>
+  <label>Display
+    <span class="seg" id="display">
+      <button data-v="network">3-D network</button>
+      <button data-v="heatmap">Heatmap</button>
+    </span>
+  </label>
+  <label>Window size <select id="freq"></select></label>
+  <label>From <select id="from"></select></label>
+  <label>To <select id="to"></select></label>
+  <label>Colour by
+    <select id="metric">
+      <option value="smooth">Negative share (smoothed)</option>
+      <option value="raw">Negative share (raw)</option>
+      <option value="count">Negative links (count)</option>
+    </select>
+  </label>
+  <label>Min links per edge <input id="minlinks" type="number" min="1" value="3"></label>
+  <label id="maxbox">Max edges <input id="maxedges" type="number" min="10" step="10" value="120"></label>
+  <label class="check"><input id="whole" type="checkbox"> Whole range as one map</label>
+  <label class="check" id="labelsbox"><input id="labels" type="checkbox" checked> Labels</label>
+  <button id="reset" title="Back to the starting camera">Reset camera</button>
+</div>
+
+<div class="controls" id="topctl" hidden>
+  <span class="grouplabel">Top subreddits:</span>
+  <label>Layout <select id="layout"></select></label>
+  <label>Spacing (open the centre)
+    <span class="rng"><input id="spacing" type="range" min="1" max="4" step="0.25" value="1"><span id="spacingv"></span></span>
+  </label>
+  <button id="livebtn" title="Tune a force layout live, starting from the current positions">Live tune…</button>
+  <label class="check"><input id="bundle" type="checkbox"> Edge bundling</label>
+  <label>Bundling strength
+    <span class="rng"><input id="bstrength" type="range" min="0" max="1" step="0.05" value="0.85"><span id="bstrengthv"></span></span>
+  </label>
+  <label>Compatibility ≥ (higher = fewer, cleaner bundles)
+    <span class="rng"><input id="bcompat" type="range" min="0.05" max="0.95" step="0.05" value="0.3"><span id="bcompatv"></span></span>
+  </label>
+  <div id="livepanel" hidden>
+    <span class="grouplabel">Live force layout:</span>
+    <label>Repulsion <span class="rng"><input id="lrep" type="range" min="5" max="300" step="5" value="60"><span id="lrepv"></span></span></label>
+    <label>Link distance <span class="rng"><input id="ldist" type="range" min="5" max="150" step="5" value="40"><span id="ldistv"></span></span></label>
+    <label>Link strength <span class="rng"><input id="lstr" type="range" min="0" max="1" step="0.05" value="0.5"><span id="lstrv"></span></span></label>
+    <label>Gravity <span class="rng"><input id="lgrav" type="range" min="0" max="0.3" step="0.01" value="0.03"><span id="lgravv"></span></span></label>
+    <button id="freeze" title="Keep this layout (added to the Layout list)">Freeze layout</button>
+    <button id="cancel">Cancel</button>
+  </div>
+</div>
+
+<div class="timebar" id="timebar">
+  <button id="prev" title="Previous window (←)">◀</button>
+  <button id="play" title="Play / pause">▶ Play</button>
+  <button id="next" title="Next window (→)">▶</button>
+  <input id="slider" type="range" min="0" max="0" value="0" aria-label="Time window">
+  <span id="winlabel"></span>
+</div>
+
+<div id="stage">
+  <div id="graph"></div>
+  <div id="heat" hidden></div>
+  <div id="maptitle"></div>
+  <div class="overlay" id="cbar"></div>
+  <div class="overlay" id="legend" hidden></div>
+  <div class="overlay" id="wlegend"></div>
+  <div id="help">drag: rotate · scroll: zoom · right-drag: pan · hover: details · click: isolate a node (Esc or
+    click empty space to clear) · double-click a community: enter it</div>
+</div>
+<p class="caption" id="caption"></p>
+<div id="series"></div>
+<p class="caption">Bars: all links in the current view per window (the denominator). Line: share of them that is
+negative; dashed = all links in the data set. Dotted verticals: moderation events (hover the triangles). Click a bar
+to jump to that window.</p>
+
+<details>
+  <summary>How to read the 3-D maps</summary>
+  <ul>
+    <li><b>Positions</b>: between clusters = 3-D MDS of the communities' mean embeddings; top subreddits = 3-D UMAP of
+      the embeddings; inside a cluster = the community's most active subreddits in the middle (3-D MDS, spread so they
+      do not overlap, so distances are only ordinal) and the other communities on an outer sphere, on the side where
+      they lie in the cluster view. Being close means a similar audience, not that the two link to each other.</li>
+    <li><b>Edges</b> run from the sender to the receiver. <b>Width and opacity</b> = links in the window: both grow
+      with √(links / most links of any edge in a window of this size), so heavy edges are thick and solid and light ones
+      thin and faint (legend bottom right). Colour = the selected metric. <b>Moving dots</b> travel from sender to
+      receiver; more dots = more negative links (1 dot = no or one negative link, up to 5).</li>
+    <li><b>Isolate</b>: click a node to show only its incoming and outgoing edges (all of them with ≥ min links, not
+      only the max-edges ones); its neighbours stay bright and everything else fades. The isolation stays while you move
+      through time. Click it again, click empty space or press Esc to clear.</li>
+    <li><b>Nodes</b>: size = links sent + received in the window; inner colour = the metric of the links the node
+      <i>sends</i> (in the cluster view: of the links that stay <i>within</i> the community); translucent shell =
+      community colour. Octahedra in the zoom view are whole communities collapsed into one node.</li>
+    <li>Smoothed share = (negative + α) / (links + α + β), an empirical-Bayes Beta prior fitted on the whole period
+      of the view; small edges are pulled towards the view's average.</li>
+    <li><b>Top subreddits</b> (V3): <i>Layout</i> picks precomputed 3-D positions (UMAP = similar audience close;
+      ForceAtlas2 = subreddits that link to each other close). <i>Spacing</i> pushes the crowded centre outwards (each
+      node keeps its direction; its relative distance from the centre is raised to the power 1/spacing). <i>Live tune</i>
+      runs a force simulation on the whole-period links from the current positions; <i>Freeze</i> adds the result to the
+      Layout list (for this session). <i>Edge bundling</i>: force-directed edge bundling (Holten &amp; van Wijk 2009) in 3-D:
+      similar edges (direction, length, position, overlap) attract each other into cables. <i>Strength</i> blends from
+      straight (0) to fully bundled (1); <i>compatibility</i> sets how similar two edges must be to bundle. Bundling shows
+      shared routes; an edge's exact path is then only approximate.</li>
+    <li><b>Heatmap</b>: row = source, column = target; empty cells have fewer than <i>min links</i>. In the cluster
+      view the diagonal is the within-community share.</li>
+  </ul>
+</details>
+<details>
+  <summary>Version history</summary>
+  <ul>
+    <li><b>V1</b> (2026-12-08): first 3-D version: three views, time controls, embedding layouts in 3-D, flowing
+      particles for direction, labels, orbit / zoom / pan.</li>
+    <li><b>V2</b> (2026-12-08): edge width and opacity ∝ √links with a width legend; click = isolate a node,
+      double-click = enter a community; heatmap moved in from the retired 2-D dashboard; fix: nodes disappeared when
+      coming back to a view.</li>
+    <li><b>V3</b> (2026-12-08), top subreddits only: layout choice (UMAP as V2, UMAP spread, ForceAtlas2 balanced /
+      spread / LinLog + dissuade hubs, UMAP → FA2 refine), spacing slider, live force tuning with freeze, 3-D
+      force-directed edge bundling with strength and compatibility sliders (moving dots follow the bundles).</li>
+  </ul>
+</details>
+
+<script type="module">
+// three.js: the exact build 3d-force-graph@1.77.0 imports (same URL = same module instance), so the
+// meshes and sprites made here can be added to its scene.
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.174.0/+esm";
+import ForceGraph3D from "https://cdn.jsdelivr.net/npm/3d-force-graph@1.77.0/+esm";
+// d3-force-3d: the exact build 3d-force-graph's engine uses (live layout tuning, V3)
+import * as d3f from "https://cdn.jsdelivr.net/npm/d3-force-3d@3.0.5/+esm";
+
+const DATA = /*__DATA__*/null;
+
+// ---------------------------------------------------------------- state
+const S = { view: "clusters", cluster: DATA.communities[0], display: "network", freq: "M",
+            from: 0, to: 0, idx: 0, metric: "smooth", minLinks: 3, maxEdges: 120,
+            whole: false, timer: null };
+const SHARE_MAX = 0.4;
+const $ = id => document.getElementById(id);
+const cache = new Map();
+
+function view() { return S.view === "zoom" ? DATA.views.zoom[S.cluster] : DATA.views[S.view]; }
+function viewKey() { return S.view === "zoom" ? "zoom:" + S.cluster : S.view; }
+function F() { return DATA.freqs[S.freq]; }
+
+// Per view & frequency: record offsets per window, max edge links, max node activity, series.
+function stats() {
+  const key = viewKey() + "|" + S.freq;
+  if (cache.has(key)) return cache.get(key);
+  const v = view(), r = v.rec[S.freq], nW = F().labels.length, nN = v.nodes.length;
+  const off = new Int32Array(nW + 1).fill(-1);
+  let maxN = 1, maxK = 1;
+  const tot = new Float64Array(nN), links = new Float64Array(nW), neg = new Float64Array(nW);
+  let maxNode = 1, cur = -1;
+  const flush = () => { for (let i = 0; i < nN; i++) { if (tot[i] > maxNode) maxNode = tot[i]; tot[i] = 0; } };
+  for (let i = 0; i < r.length; i += 5) {
+    const w = r[i], s = r[i + 1], d = r[i + 2], n = r[i + 3], k = r[i + 4];
+    if (w !== cur) { if (cur >= 0) flush(); cur = w; off[w] = i; }
+    links[w] += n; neg[w] += k;
+    if (s !== d && n > maxN) maxN = n;
+    if (s !== d && k > maxK) maxK = k;
+    tot[s] += n; if (s !== d) tot[d] += n;
+  }
+  flush();
+  off[nW] = r.length;
+  for (let w = nW - 1; w >= 0; w--) if (off[w] < 0) off[w] = off[w + 1];
+  const out = { off, maxN, maxK, maxNode, links, neg };
+  cache.set(key, out);
+  return out;
+}
+
+// Sum records of windows w0..w1 (inclusive) -> Map(s*N+d -> [n, k])
+function collect(w0, w1) {
+  const v = view(), r = v.rec[S.freq], st = stats(), N = v.nodes.length, m = new Map();
+  for (let i = st.off[w0]; i < st.off[w1 + 1]; i += 5) {
+    const key = r[i + 1] * N + r[i + 2];
+    const a = m.get(key);
+    if (a) { a[0] += r[i + 3]; a[1] += r[i + 4]; } else m.set(key, [r[i + 3], r[i + 4]]);
+  }
+  return m;
+}
+
+function value(n, k, prior) {
+  if (S.metric === "count") return Math.log1p(k);
+  if (S.metric === "raw") return n > 0 ? k / n : null;
+  return (k + prior[0]) / (n + prior[0] + prior[1]);
+}
+function vmax(agg) {
+  if (S.metric !== "count") return SHARE_MAX;
+  if (!S.whole) return Math.log1p(stats().maxK);
+  let m = 1; for (const [, [, k]] of agg) m = Math.max(m, k); return Math.log1p(m);
+}
+const pct = x => (100 * x).toFixed(1) + "%";
+
+// ---------------------------------------------------------------- colours
+function dark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+}
+// Sequential, one hue (red), light -> dark on the light surface; flipped anchor on dark.
+const RAMP_LIGHT = ["#f1ebe9", "#f5c7bb", "#ec9580", "#da5f4a", "#b83226", "#861313", "#560808"];
+const RAMP_DARK  = ["#2e2726", "#5a2b26", "#873327", "#b4412e", "#dc5a3e", "#f3896c", "#ffc4b2"];
+function ramp() { return dark() ? RAMP_DARK : RAMP_LIGHT; }
+function colourscale() { const r = ramp(); return r.map((c, i) => [i / (r.length - 1), c]); }
+function hex2rgb(h) { return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); }
+function colourAt(t) {
+  const r = ramp(); t = Math.max(0, Math.min(1, t)) * (r.length - 1);
+  const i = Math.min(Math.floor(t), r.length - 2), f = t - i;
+  const a = hex2rgb(r[i]), b = hex2rgb(r[i + 1]);
+  return "rgb(" + a.map((x, j) => Math.round(x + f * (b[j] - x))).join(",") + ")";
+}
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+// ---------------------------------------------------------------- windows
+function windowRange() { return S.whole ? [S.from, S.to] : [S.from + S.idx, S.from + S.idx]; }
+function windowText() {
+  const L = F().labels;
+  return S.whole ? `${L[S.from]} → ${L[S.to]} (${S.to - S.from + 1} ${F().name.toLowerCase()}s)` : L[S.from + S.idx];
+}
+
+// ---------------------------------------------------------------- node stats
+function nodeStats(agg) {
+  const v = view(), N = v.nodes.length;
+  const o = Array.from({ length: N }, () => ({ out: 0, nout: 0, in: 0, nin: 0, within: 0, nwithin: 0 }));
+  for (const [key, [n, k]] of agg) {
+    const s = Math.floor(key / N), d = key % N;
+    if (s === d) { o[s].within += n; o[s].nwithin += k; continue; }
+    o[s].out += n; o[s].nout += k; o[d].in += n; o[d].nin += k;
+  }
+  return o;
+}
+
+function baseLayout() {
+  return { paper_bgcolor: css("--surface"), plot_bgcolor: css("--surface"),
+           font: { color: css("--text-primary"), family: "system-ui, -apple-system, Segoe UI, sans-serif" },
+           hoverlabel: { bgcolor: css("--surface-2"), bordercolor: css("--border"), font: { color: css("--text-primary") } } };
+}
+
+// ---------------------------------------------------------------- time series (denominators)
+function drawSeries() {
+  const st = stats(), f = F();
+  // bars centred on their window and as wide as it (weeks ... years)
+  const t0 = f.start.map(s => Date.parse(s)), t1 = f.end.map(e => Date.parse(e) + 864e5);
+  const x = t0.map((a, i) => new Date((a + t1[i]) / 2).toISOString()), width = t0.map((a, i) => 0.85 * (t1[i] - a));
+  const share = Array.from(st.links, (n, i) => (n > 0 ? st.neg[i] / n : null));
+  const [w0, w1] = windowRange();
+  const sel = { type: "rect", xref: "x", yref: "paper", x0: f.start[w0], x1: f.end[w1], y0: 0, y1: 1,
+                fillcolor: css("--accent"), opacity: 0.18, line: { width: 0 } };
+  const outside = [
+    { type: "rect", xref: "x", yref: "paper", x0: f.start[0], x1: f.start[S.from], y0: 0, y1: 1,
+      fillcolor: css("--text-secondary"), opacity: 0.12, line: { width: 0 } },
+    { type: "rect", xref: "x", yref: "paper", x0: f.end[S.to], x1: f.end[f.end.length - 1], y0: 0, y1: 1,
+      fillcolor: css("--text-secondary"), opacity: 0.12, line: { width: 0 } }];
+  const ev = DATA.events.map(e => ({ type: "line", xref: "x", yref: "paper", x0: e.date, x1: e.date, y0: 0, y1: 1,
+                                     line: { color: css("--text-secondary"), width: 1, dash: "dot" } }));
+  const maxL = Math.max(...st.links);
+  const traces = [
+    { type: "bar", x, width, y: Array.from(st.links), marker: { color: css("--accent") }, name: "links",
+      hovertemplate: "%{customdata}<br>%{y:,} links<extra></extra>", customdata: f.labels },
+    { type: "scatter", mode: "lines", x, y: share, yaxis: "y2", name: "negative share", line: { color: "#c0392b", width: 2 },
+      hovertemplate: "%{customdata}<br>%{y:.1%} negative<extra></extra>", customdata: f.labels, connectgaps: false },
+    { type: "scatter", mode: "markers", x: DATA.events.map(e => e.date), y: DATA.events.map(() => maxL), name: "events",
+      marker: { size: 8, color: css("--text-secondary"), symbol: "triangle-down" }, text: DATA.events.map(e => e.label),
+      hovertemplate: "%{x|%d %b %Y}<br>%{text}<extra></extra>" },
+  ];
+  const lay = baseLayout();
+  Object.assign(lay, {
+    showlegend: false, margin: { l: 60, r: 20, t: 10, b: 30 },
+    xaxis: { type: "date", gridcolor: css("--grid"), range: [f.start[0], f.end[f.end.length - 1]], anchor: "y2" },
+    yaxis: { domain: [0.52, 1], title: { text: "links", font: { size: 11 } }, gridcolor: css("--grid"), rangemode: "tozero" },
+    yaxis2: { domain: [0, 0.42], title: { text: "negative", font: { size: 11 } }, tickformat: ".0%",
+              gridcolor: css("--grid"), rangemode: "tozero", anchor: "x" },
+    shapes: [...outside, sel, ...ev,
+      { type: "line", xref: "paper", yref: "y2", x0: 0, x1: 1, y0: DATA.global_rate, y1: DATA.global_rate,
+        line: { color: css("--text-secondary"), width: 1, dash: "dash" } }],
+  });
+  Plotly.react("series", traces, lay, { responsive: true, displaylogo: false });
+}
+
+// ---------------------------------------------------------------- controls
+function fillWindows(keepFrom, keepTo) {
+  const f = F(), opts = f.labels.map((l, i) => `<option value="${i}">${l}</option>`).join("");
+  $("from").innerHTML = opts; $("to").innerHTML = opts;
+  const find = (d, end) => {
+    let i = f.start.findIndex((s, j) => s <= d && d <= f.end[j]);
+    if (i < 0) i = end ? f.labels.length - 1 : 0;
+    return i;
+  };
+  S.from = keepFrom ? find(keepFrom, false) : 0;
+  S.to = keepTo ? find(keepTo, true) : f.labels.length - 1;
+  syncRange();
+}
+function syncRange() {
+  if (S.to < S.from) [S.from, S.to] = [S.to, S.from];
+  $("from").value = S.from; $("to").value = S.to;
+  $("slider").max = S.to - S.from;
+  S.idx = Math.min(S.idx, S.to - S.from);
+  $("slider").value = S.idx;
+  $("timebar").querySelectorAll("button, input").forEach(el => (el.disabled = S.whole));
+}
+function setSeg(id, val) {
+  if (!$(id)) return;
+  $(id).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === val)));
+}
+function syncControls() {
+  setSeg("view", S.view); setSeg("display", S.display);
+  $("clusterbox").hidden = S.view !== "zoom";
+  if ($("maxbox")) $("maxbox").hidden = S.display === "heatmap";
+  $("cluster").value = S.cluster;
+}
+function stop() { if (S.timer) { clearInterval(S.timer); S.timer = null; $("play").textContent = "▶ Play"; } }
+function step(d) { S.idx = (S.idx + d + (S.to - S.from + 1)) % (S.to - S.from + 1); $("slider").value = S.idx; render(); }
+// Wire the shared controls, draw once, then make the series bars clickable.
+function initControls() {
+  $("freq").innerHTML = Object.entries(DATA.freqs).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join("");
+  $("freq").value = S.freq;
+  $("cluster").innerHTML = DATA.communities.map(c => `<option>${c}</option>`).join("");
+  fillWindows(null, null);
+
+  $("view").addEventListener("click", e => { if (e.target.dataset.v) { S.view = e.target.dataset.v; syncControls(); render(); } });
+  $("cluster").onchange = e => { S.cluster = e.target.value; render(); };
+  $("freq").onchange = e => {
+    const f = F(), a = f.start[S.from], b = f.end[S.to], cur = f.start[S.from + S.idx];
+    S.freq = e.target.value; fillWindows(a, b);
+    const g = F(), j = g.start.findIndex((s, i) => s <= cur && cur <= g.end[i]);
+    S.idx = Math.max(0, Math.min(S.to - S.from, j - S.from)); $("slider").value = S.idx;
+    render();
+  };
+  $("from").onchange = e => { S.from = +e.target.value; syncRange(); render(); };
+  $("to").onchange = e => { S.to = +e.target.value; syncRange(); render(); };
+  $("metric").onchange = e => { S.metric = e.target.value; render(); };
+  $("minlinks").onchange = e => { S.minLinks = Math.max(1, +e.target.value || 1); render(); };
+  $("maxedges").onchange = e => { S.maxEdges = Math.max(10, +e.target.value || 10); render(); };
+  $("whole").onchange = e => { S.whole = e.target.checked; stop(); syncRange(); render(); };
+  $("slider").oninput = e => { S.idx = +e.target.value; render(); };
+  $("prev").onclick = () => { stop(); step(-1); };
+  $("next").onclick = () => { stop(); step(1); };
+  $("play").onclick = () => {
+    if (S.timer) return stop();
+    $("play").textContent = "❚❚ Pause";
+    S.timer = setInterval(() => step(1), 1000);
+  };
+  document.addEventListener("keydown", e => {
+    if (S.whole || ["INPUT", "SELECT"].includes(document.activeElement.tagName)) return;
+    if (e.key === "ArrowLeft") { stop(); step(-1); } else if (e.key === "ArrowRight") { stop(); step(1); }
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+
+  syncControls();
+  render();
+  $("series").on("plotly_click", ev => {                   // click a bar -> jump to that window
+    const p = ev.points[0];
+    if (S.whole || p.curveNumber !== 0) return;
+    const j = p.pointIndex;
+    if (j >= S.from && j <= S.to) { stop(); S.idx = j - S.from; $("slider").value = S.idx; render(); }
+  });
+}
+
+function colourbar() {
+  const title = { smooth: "negative share<br>(smoothed)", raw: "negative share<br>(raw)",
+                  count: "negative<br>links" }[S.metric];
+  const cb = { title: { text: title, font: { size: 11 } }, thickness: 12, len: 0.6, outlinewidth: 0,
+               tickfont: { size: 10 } };
+  if (S.metric === "count") {
+    const vals = [0, 1, 3, 10, 30, 100, 300, 1000, 3000].filter(x => Math.log1p(x) <= vmaxCache + 1e-9);
+    cb.tickvals = vals.map(Math.log1p); cb.ticktext = vals.map(String);
+  } else {
+    const g = DATA.global_rate;   // global rate replaces the 10% tick (they would overlap)
+    cb.tickvals = [0, g, 0.2, 0.3, 0.4]; cb.ticktext = ["0%", pct(g) + " (all links)", "20%", "30%", "≥40%"];
+  }
+  return cb;
+}
+let vmaxCache = SHARE_MAX;
+
+// ---------------------------------------------------------------- heatmap
+function heatOrder(v) {
+  const idx = v.nodes.map((_, i) => i);
+  if (S.view !== "top") return idx;
+  return idx.sort((a, b) => {
+    const A = v.nodes[a], B = v.nodes[b];
+    return A.community.localeCompare(B.community) || B.activity - A.activity;
+  });
+}
+function drawHeatmap(agg) {
+  const v = view(), N = v.nodes.length, pri = v.prior, order = heatOrder(v);
+  const vmx = vmaxCache = vmax(agg);
+  const labels = order.map(i => v.nodes[i].id);
+  const z = [], text = [];
+  let shown = 0;
+  for (const i of order) {
+    const zr = [], tr = [];
+    for (const j of order) {
+      const a = agg.get(i * N + j);
+      if (!a || a[0] < S.minLinks || (i === j && !v.within)) { zr.push(null); tr.push(""); continue; }
+      const [n, k] = a, p = i === j ? pri.within : pri.edge;
+      zr.push(value(n, k, p)); shown++;
+      tr.push(`<b>${v.nodes[i].id} → ${v.nodes[j].id}</b>${i === j ? " (within)" : ""}<br>${n} links, ${k} negative` +
+              `<br>raw ${pct(k / n)}, smoothed ${pct((k + p[0]) / (n + p[0] + p[1]))}`);
+    }
+    z.push(zr); text.push(tr);
+  }
+  const small = N > 40;
+  const shapes = [];
+  if (S.view === "top") {                                 // outline community blocks on the diagonal
+    let start = 0;
+    for (let a = 1; a <= order.length; a++) {
+      if (a === order.length || v.nodes[order[a]].community !== v.nodes[order[start]].community) {
+        if (a - start > 1) shapes.push({ type: "rect", x0: start - 0.5, x1: a - 0.5, y0: start - 0.5, y1: a - 0.5,
+                                          line: { color: css("--text-secondary"), width: 1 } });
+        start = a;
+      }
+    }
+  }
+  const lay = baseLayout();
+  Object.assign(lay, {
+    xaxis: { title: { text: "target (receives)" }, tickangle: -60, tickfont: { size: small ? 7 : 10 },
+             type: "category", showgrid: false, automargin: true },
+    yaxis: { title: { text: "source (sends)" }, autorange: "reversed", tickfont: { size: small ? 7 : 10 },
+             type: "category", showgrid: false, automargin: true, scaleanchor: "x" },
+    plot_bgcolor: css("--surface-2"), shapes,
+    margin: { l: 10, r: 10, t: 40, b: 10 },
+  });
+  Plotly.react("heat", [{ type: "heatmap", z, x: labels, y: labels, text, hoverinfo: "text",
+    colorscale: colourscale(), zmin: 0, zmax: vmx, xgap: 1, ygap: 1, colorbar: colourbar(),
+    hoverongaps: false }], lay, { responsive: true, displaylogo: false });
+  return { shown, eligible: shown };
+}
+
+// ================================================================= 3-D page
+const SCALE = 200;                    // payload positions are in [-1, 1]
+const SPHERE = new THREE.SphereGeometry(1, 20, 14);
+const OCTA = new THREE.OctahedronGeometry(1.25);
+// Edge weight (V2): width and opacity both grow with sqrt(links / most links of an edge in any window of this
+// size), so heavy edges are thick and solid, light edges thin and faint.
+const W_MIN = 0.25, W_MAX = 6;        // width in scene units
+const O_MIN = 0.12, O_MAX = 0.9;      // opacity
+const CLICK_MS = 350;                 // two clicks on the same node within this time = double-click
+const PARTICLE_SPEED = 0.36;          // fraction of an edge per second (= built-in 0.006 per frame at 60 fps)
+let showLabels = true, lastView = null, lastClick = { id: null, t: 0 };
+S.sel = null;                         // id of the isolated node (single click), or null
+// V3, top-subreddits view only: layout, spacing, live tuning, edge bundling
+S.layout = "umap"; S.spacing = 1; S.bundle = false; S.bStrength = 0.85; S.bCompat = 0.3;
+const live = { on: false, frozen: 0, layouts: {} };   // frozen live layouts: id -> positions in [-1, 1] units
+const isTop = () => S.view === "top";
+
+// ---------------------------------------------------------------- node positions
+function baseLayout3(v) {                // [[x, y, z], ...] in [-1, 1] units, before spacing
+  if (S.view !== "top") return v.nodes.map(n => [n.x3, n.y3, n.z3]);
+  return (live.layouts[S.layout] || v.layouts[S.layout]).pos;
+}
+// Spacing: keep each node's direction from the centre, raise its relative distance r/rmax to the power 1/s,
+// which pushes the crowded middle outwards more than the rim (s = 1: unchanged).
+function positionsFor(v) {
+  const b = baseLayout3(v), s = isTop() ? S.spacing : 1;
+  const c = [0, 1, 2].map(j => b.reduce((a, p) => a + p[j], 0) / b.length);
+  const r = b.map(p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
+  const rmax = Math.max(1e-9, ...r);
+  return b.map((p, i) => {
+    const f = s === 1 || r[i] === 0 ? 1 : Math.pow(r[i] / rmax, 1 / s) * rmax / r[i];
+    return [0, 1, 2].map(j => (c[j] + (p[j] - c[j]) * f) * SCALE);
+  });
+}
+
+// ---------------------------------------------------------------- node objects
+// V1 bug: 3d-force-graph empties a node's three.js group when the node leaves the scene, so reusing the
+// groups of a view we come back to showed edges without nodes. Groups are now rebuilt on every view change.
+let nodeKey = null, nodeObjs = null;
+
+function labelSprite(text, size) {
+  const c = document.createElement("canvas"), ctx = c.getContext("2d"), px = 48;
+  ctx.font = `600 ${px}px system-ui, -apple-system, sans-serif`;
+  const w = Math.ceil(ctx.measureText(text).width) + 16;
+  c.width = w; c.height = px + 16;
+  ctx.font = `600 ${px}px system-ui, -apple-system, sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 10; ctx.strokeStyle = css("--surface"); ctx.lineJoin = "round";
+  ctx.strokeText(text, 8, c.height / 2);           // surface-coloured halo keeps text legible over edges
+  ctx.fillStyle = css("--text-primary");
+  ctx.fillText(text, 8, c.height / 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
+  sp.scale.set(size * c.width / c.height, size, 1);
+  sp.renderOrder = 10;
+  return sp;
+}
+
+function nodesFor(v) {
+  const key = viewKey() + (dark() ? "|dark" : "|light");
+  if (key === nodeKey) return nodeObjs;
+  if (live.on) { nodeObjs = null; stopLive(false); }   // leaving the top view while tuning
+  const big = S.view === "top" ? 7 : 10;
+  const pos = positionsFor(v);
+  nodeObjs = v.nodes.map((nd, i) => {
+    const g = new THREE.Group();
+    const geo = nd.kind === "sub" ? SPHERE : OCTA;
+    // core: metric colour, lit (emissive keeps the colour close to the colour bar)
+    const core = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: "#cccccc", transparent: true }));
+    // shell: community colour, back faces only -> reads as a coloured rim around the core
+    const shell = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: nd.colour, transparent: true,
+                                                                       opacity: 0.6, side: THREE.BackSide,
+                                                                       depthWrite: false }));
+    g.add(core, shell);
+    let label = null;
+    if (nd.show_label) { label = labelSprite(nd.id, big); g.add(label); }
+    const [x, y, z] = pos[i];
+    return { id: nd.id, i, nd, x, y, z, fx: x, fy: y, fz: z, obj: g, core, shell, label };
+  });
+  nodeKey = key;
+  return nodeObjs;
+}
+
+// Move the (pinned) nodes of the current view to the current layout + spacing.
+function applyLayout() {
+  if (!nodeObjs) return;
+  const pos = positionsFor(view());
+  nodeObjs.forEach((p, i) => { [p.x, p.y, p.z] = pos[i]; [p.fx, p.fy, p.fz] = pos[i]; });
+  Graph.d3ReheatSimulation();
+}
+
+// ---------------------------------------------------------------- edge bundling (FDEB, 3-D)
+// Force-directed edge bundling (Holten & van Wijk 2009), in 3-D. Each edge is cut into P segments; its inner
+// points are pulled towards the matching points of compatible edges (electrostatic force, unit size per edge)
+// and held in line by springs. P doubles and the step halves every cycle. Parameters follow d3.ForceBundle.
+// Compatibility = angle x scale x position x visibility (each in [0, 1]); only pairs >= the threshold interact.
+const FDEB = { K: 0.1, S0: 0.1, I0: 90, C: 6, I_RATE: 2 / 3 };
+const bundleCache = new Map();
+let bundleInfo = "";
+
+function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function len3(a) { return Math.hypot(a[0], a[1], a[2]); }
+function mid3(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; }
+
+function compatibility(P, Q) {
+  const p = sub3(P[1], P[0]), q = sub3(Q[1], Q[0]), lp = len3(p), lq = len3(q);
+  if (lp < 1e-6 || lq < 1e-6) return 0;
+  const ca = Math.abs(dot3(p, q)) / (lp * lq);
+  const lavg = (lp + lq) / 2;
+  const cs = 2 / (lavg / Math.min(lp, lq) + Math.max(lp, lq) / lavg);
+  const cp = lavg / (lavg + len3(sub3(mid3(P[0], P[1]), mid3(Q[0], Q[1]))));
+  const vis = (A, B) => {                         // visibility of B from A: B projected on A's line
+    const a = sub3(A[1], A[0]), la2 = dot3(a, a);
+    const proj = pt => { const t = dot3(sub3(pt, A[0]), a) / la2; return [A[0][0] + t * a[0], A[0][1] + t * a[1], A[0][2] + t * a[2]]; };
+    const i0 = proj(B[0]), i1 = proj(B[1]), li = len3(sub3(i1, i0));
+    if (li < 1e-9) return 0;
+    return Math.max(0, 1 - 2 * len3(sub3(mid3(A[0], A[1]), mid3(i0, i1))) / li);
+  };
+  return ca * cs * cp * Math.min(vis(P, Q), vis(Q, P));
+}
+
+// segs: [[p, q], ...] endpoints (3-D). Returns one polyline (array of [x, y, z], endpoints included) per edge.
+function fdeb(segs, threshold) {
+  const E = segs.length, comp = Array.from({ length: E }, () => []);
+  let pairs = 0;
+  for (let a = 0; a < E; a++) for (let b = a + 1; b < E; b++) {
+    if (compatibility(segs[a], segs[b]) < threshold) continue;
+    // opposite directions: point i of one edge faces point P+1-i of the other
+    const rev = dot3(sub3(segs[a][1], segs[a][0]), sub3(segs[b][1], segs[b][0])) < 0;
+    comp[a].push([b, rev]); comp[b].push([a, rev]); pairs++;
+  }
+  let P = 1, S = FDEB.S0, I = FDEB.I0;
+  let pts = segs.map(([p, q]) => [p, mid3(p, q), q]);
+  const lens = segs.map(([p, q]) => Math.max(1e-6, len3(sub3(q, p))));
+  for (let cyc = 0; cyc < FDEB.C; cyc++) {
+    for (let it = 0; it < Math.round(I); it++) {
+      const next = pts.map(a => a.map(x => x.slice()));
+      for (let e = 0; e < E; e++) {
+        if (!comp[e].length) continue;
+        const kP = FDEB.K / (lens[e] * (P + 1)), pe = pts[e];
+        for (let i = 1; i <= P; i++) {
+          const f = [0, 0, 0];
+          for (let j = 0; j < 3; j++) f[j] = kP * (pe[i - 1][j] - pe[i][j] + pe[i + 1][j] - pe[i][j]);
+          for (const [o, rev] of comp[e]) {
+            const t = pts[o][rev ? P + 1 - i : i], d = sub3(t, pe[i]), l = len3(d);
+            if (l > 1e-6) for (let j = 0; j < 3; j++) f[j] += d[j] / l;
+          }
+          for (let j = 0; j < 3; j++) next[e][i][j] = pe[i][j] + S * f[j];
+        }
+      }
+      pts = next;
+    }
+    if (cyc < FDEB.C - 1) {                       // double the subdivision points (resample the polyline)
+      P *= 2; S /= 2; I *= FDEB.I_RATE;
+      pts = pts.map(line => resample(line, P + 2));
+    }
+  }
+  return { lines: pts, pairs };
+}
+function resample(line, n) {
+  const seg = [], cum = [0];
+  for (let i = 1; i < line.length; i++) { seg.push(len3(sub3(line[i], line[i - 1]))); cum.push(cum[i - 1] + seg[i - 1]); }
+  const total = cum[cum.length - 1] || 1, out = [];
+  for (let k = 0; k < n; k++) {
+    const t = total * k / (n - 1);
+    let i = 1; while (i < cum.length - 1 && cum[i] < t) i++;
+    const f = seg[i - 1] ? (t - cum[i - 1]) / seg[i - 1] : 0;
+    out.push([0, 1, 2].map(j => line[i - 1][j] + f * (line[i][j] - line[i - 1][j])));
+  }
+  return out;
+}
+
+// Final path of a bundled edge: straight line blended with the bundled one (strength beta, Holten's
+// smoothing), plus a small sideways bow so A->B and B->A do not lie on top of each other.
+function bundledPath(line, beta) {
+  const n = line.length, p = line[0], q = line[n - 1], d = sub3(q, p), L = len3(d) || 1;
+  let up = Math.abs(d[1]) / L > 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const side = [d[1] * up[2] - d[2] * up[1], d[2] * up[0] - d[0] * up[2], d[0] * up[1] - d[1] * up[0]];
+  const ls = len3(side) || 1;
+  return line.map((pt, i) => {
+    const t = i / (n - 1), bow = 0.06 * L * Math.sin(Math.PI * t) / ls;
+    return new THREE.Vector3(...[0, 1, 2].map(j => p[j] + t * d[j] + beta * (pt[j] - p[j] - t * d[j]) + bow * side[j]));
+  });
+}
+
+// three.js object for one bundled edge: a tube along the path + its moving dots (animated below)
+const movers = [];
+function bundleObject(l) {
+  const curve = new THREE.CatmullRomCurve3(l.path);
+  const mat = new THREE.MeshLambertMaterial({ color: l.rgb, transparent: true, opacity: l.op, depthWrite: false });
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, Math.max(0.12, l.w / 2), 6, false), mat));
+  const r = (1.5 + 0.5 * l.w) / 2;
+  const dots = Array.from({ length: l.particles }, (_, k) => {
+    const m = new THREE.Mesh(SPHERE, new THREE.MeshLambertMaterial({ color: l.rgb, transparent: true, opacity: l.op }));
+    m.scale.setScalar(r); g.add(m); return { m, k };
+  });
+  movers.push({ curve, dots, n: l.particles });
+  return g;
+}
+(function animate() {                              // moving dots along bundled paths
+  const t = performance.now() / 1000 * PARTICLE_SPEED;
+  for (const mv of movers) for (const { m, k } of mv.dots) m.position.copy(mv.curve.getPointAt((t + k / mv.n) % 1));
+  requestAnimationFrame(animate);
+})();
+
+// ---------------------------------------------------------------- live layout tuning (top view)
+// A force simulation (d3-force-3d, the engine 3d-force-graph uses; similar to, but not, ForceAtlas2) on the
+// whole-period links between the top-100, started from the current positions. Freeze keeps the result.
+let wholeLinks = null;
+function wholePeriodLinks(v) {
+  const r = v.rec.Y, N = v.nodes.length, m = new Map();
+  for (let i = 0; i < r.length; i += 5) {
+    const s = r[i + 1], d = r[i + 2]; if (s === d) continue;
+    const key = Math.min(s, d) * N + Math.max(s, d); m.set(key, (m.get(key) || 0) + r[i + 3]);
+  }
+  const mx = Math.log1p(Math.max(...m.values()));
+  // node OBJECTS, not ids: 3d-force-graph applies new graph data asynchronously, so an id lookup could run
+  // against the previous view's nodes
+  return [...m].map(([key, n]) => ({ source: nodeObjs[Math.floor(key / N)], target: nodeObjs[key % N],
+                                     wt: Math.log1p(n) / mx }));
+}
+function liveForces() {
+  const rep = +$("lrep").value, dist = +$("ldist").value, str = +$("lstr").value, grav = +$("lgrav").value;
+  Graph.d3Force("charge", d3f.forceManyBody().strength(-rep));
+  Graph.d3Force("wlink", d3f.forceLink(wholeLinks).distance(dist).strength(l => str * l.wt));
+  Graph.d3Force("gx", d3f.forceX(0).strength(grav));
+  Graph.d3Force("gy", d3f.forceY(0).strength(grav));
+  Graph.d3Force("gz", d3f.forceZ(0).strength(grav));
+  ["lrep", "ldist", "lstr", "lgrav"].forEach(id => ($(id + "v").textContent = $(id).value));
+  Graph.d3ReheatSimulation();
+}
+function startLive() {
+  if (!isTop()) return;
+  stop();
+  live.on = true; wholeLinks = wholePeriodLinks(view());
+  nodeObjs.forEach(p => { p.fx = p.fy = p.fz = undefined; });
+  Graph.cooldownTime(Infinity).d3AlphaDecay(0.01);
+  liveForces();
+  syncTop(); render();
+}
+function stopLive(keep) {
+  live.on = false;
+  ["charge", "wlink", "gx", "gy", "gz"].forEach(f => Graph.d3Force(f, null));
+  Graph.cooldownTime(800).d3AlphaDecay(0.0228);
+  if (keep && nodeObjs) {                         // freeze: store as a new layout (spacing folded in)
+    const id = "live" + (++live.frozen);
+    const pos = nodeObjs.map(p => [p.x / SCALE, p.y / SCALE, p.z / SCALE]);
+    const rep = $("lrep").value, dist = $("ldist").value, str = $("lstr").value, grav = $("lgrav").value;
+    live.layouts[id] = { label: `Live tuned #${live.frozen}`, pos,
+      desc: `live force layout (d3-force-3d) from ${(view().layouts[S.layout] || live.layouts[S.layout] || {}).label}` +
+            ` with spacing ${S.spacing}: repulsion ${rep}, link distance ${dist}, link strength ${str}, gravity ${grav}` };
+    $("layout").insertAdjacentHTML("beforeend", `<option value="${id}">${live.layouts[id].label}</option>`);
+    S.layout = id; S.spacing = 1; $("layout").value = id; $("spacing").value = 1;
+  }
+  if (nodeObjs) applyLayout();
+  syncTop();
+}
+
+// ---------------------------------------------------------------- graph
+const Graph = new ForceGraph3D($("graph"), { controlType: "orbit" })
+  .showNavInfo(false)
+  .enableNodeDrag(false)
+  .nodeThreeObject(n => n.obj)
+  .nodeLabel(n => n.hover)
+  .linkLabel(l => l.hover)
+  .linkColor(l => l.col)                                 // rgba: the alpha sets each edge's opacity
+  .linkWidth(l => l.w)
+  .linkOpacity(1)
+  .linkCurvature(0.18)                                   // A->B and B->A bend to opposite sides
+  .linkThreeObject(l => (l.path ? bundleObject(l) : null))      // bundled edges: own tube (null = default)
+  .linkPositionUpdate((obj, ends, l) => !!l.path)                // bundled paths are already in place
+  .linkDirectionalParticles(l => (l.path ? 0 : l.particles))    // bundled edges animate their own dots
+  .linkDirectionalParticleWidth(l => 1.5 + 0.5 * l.w)
+  .linkDirectionalParticleColor(l => l.col)
+  .linkDirectionalParticleSpeed(0.006)
+  .cooldownTime(800)
+  .onNodeClick(onNodeClick)
+  .onBackgroundClick(() => { if (S.sel !== null) { S.sel = null; render(); } });
+// Positions are pinned (fx, fy, fz). The link force must stay: it turns link ids into node references.
+Graph.d3Force("charge", null);
+Graph.d3Force("center", null);
+Graph.d3Force("link").strength(0);
+
+// Single click: isolate the node (click it again, click empty space or press Esc to clear).
+// Double click on a community (cluster view, or the outer ring of the zoom view): enter that community.
+function onNodeClick(n) {
+  const now = performance.now();
+  const dbl = lastClick.id === n.id && now - lastClick.t < CLICK_MS;
+  lastClick = { id: dbl ? null : n.id, t: now };
+  if (dbl && n.nd.kind === "community" && DATA.views.zoom[n.id]) {
+    stop(); S.view = "zoom"; S.cluster = n.id; S.sel = null; syncControls(); render();
+    return;
+  }
+  if (!dbl) { S.sel = S.sel === n.id ? null : n.id; render(); }
+}
+
+function resize() { Graph.width($("stage").clientWidth).height($("stage").clientHeight); }
+window.addEventListener("resize", resize);
+// Fit the camera to the current node positions: distance so that the bounding sphere fills the view
+// (perspective camera, 40° vertical field of view). zoomToFit would measure before positions apply.
+function resetCamera(ms = 800) {
+  const pos = positionsFor(view());
+  const R = Math.max(0.2 * SCALE, ...pos.map(p => Math.hypot(...p)));
+  const aspect = Math.min(1, $("stage").clientWidth / $("stage").clientHeight);
+  const dist = 0.85 * R / Math.tan((20 * Math.PI) / 180) / aspect + 15;  // 0.85: few nodes reach the bound
+  Graph.cameraPosition({ x: 0, y: 0, z: dist }, { x: 0, y: 0, z: 0 }, ms);
+}
+
+// ---------------------------------------------------------------- legends
+function drawColourbar(vmx) {
+  const r = ramp(), title = { smooth: "negative share (smoothed)", raw: "negative share (raw)",
+                              count: "negative links" }[S.metric];
+  let ticks;
+  if (S.metric === "count") {
+    ticks = [0, 1, 3, 10, 30, 100, 300, 1000, 3000].filter(x => Math.log1p(x) <= vmx + 1e-9)
+            .map(x => [Math.log1p(x) / vmx, String(x)]);
+  } else {
+    const g = DATA.global_rate;
+    ticks = [[0, "0%"], [g / vmx, pct(g) + " (all links)"], [0.2 / vmx, "20%"], [0.3 / vmx, "30%"], [1, "≥40%"]];
+  }
+  $("cbar").innerHTML = `<div><div class="title">edge &amp; node colour: ${title}</div><div style="display:flex;gap:8px">` +
+    `<div class="grad" style="background:linear-gradient(to top, ${r.join(",")})"></div><div class="ticks">` +
+    ticks.map(([t, s]) => `<span style="bottom:${(100 * t).toFixed(1)}%">${s}</span>`).join("") + `</div></div></div>`;
+}
+function drawLegend(v) {
+  $("legend").hidden = S.view !== "top";
+  if (S.view !== "top") return;
+  const seen = [...new Set(v.nodes.map(n => n.community))].sort();
+  $("legend").innerHTML = `<div style="font-weight:600">community (rim)</div>` +
+    seen.map(c => `<div><i style="border-color:${DATA.colours[c] || "#999"}"></i>${c}</div>`).join("");
+}
+const NICE = [1, 2, 3, 5, 10, 20, 30, 50, 100, 200, 300, 500, 1000, 2000, 3000, 5000, 10000, 20000];
+function edgeT(n, nmax) { return Math.sqrt(Math.min(1, n / nmax)); }       // 0..1, drives width and opacity
+// Width legend: sample edges at round link counts between the threshold and the heaviest edge.
+function drawWidthLegend(nmax) {
+  const c = NICE.filter(x => x >= S.minLinks && x <= nmax);
+  const pick = c.length <= 4 ? c : [0, 1, 2, 3].map(i => c[Math.round(i * (c.length - 1) / 3)]);
+  const line = css("--text-primary");
+  $("wlegend").innerHTML = `<div style="font-weight:600">links per edge</div>` +
+    `<div class="note">width and opacity, relative</div>` + pick.map(x => {
+      const t = edgeT(x, nmax), px = 1 + 13 * t;
+      return `<div class="wrow"><svg width="56" height="16"><line x1="2" y1="8" x2="54" y2="8" stroke="${line}" ` +
+             `stroke-width="${px.toFixed(1)}" stroke-opacity="${(O_MIN + (O_MAX - O_MIN) * t).toFixed(2)}" ` +
+             `stroke-linecap="round"/></svg>${x.toLocaleString()}</div>`;
+    }).join("");
+}
+
+// ---------------------------------------------------------------- network
+function drawNetwork(agg) {
+  const v = view(), st = stats(), pri = v.prior, N = v.nodes.length;
+  const vmx = vmax(agg);
+  const nodes = nodesFor(v);
+  const sel = S.sel === null ? -1 : v.nodes.findIndex(n => n.id === S.sel);
+
+  // edges: min links; then either the max-edges with most links, or ALL edges of the isolated node
+  let edges = [];
+  for (const [key, [n, k]] of agg) {
+    const s = Math.floor(key / N), d = key % N;
+    if (s === d || n < S.minLinks) continue;
+    edges.push({ s, d, n, k, val: value(n, k, pri.edge) });
+  }
+  const eligible = edges.length;
+  edges.sort((a, b) => b.n - a.n);
+  edges = sel >= 0 ? edges.filter(e => e.s === sel || e.d === sel) : edges.slice(0, S.maxEdges);
+  const nmaxE = S.whole ? Math.max(S.minLinks, ...edges.map(e => e.n)) : st.maxN;
+
+  // bundling (top view only, not while the live layout is moving): cached per edge set + positions + threshold
+  let lines = null;
+  bundleInfo = "";
+  movers.length = 0;
+  if (isTop() && S.bundle && !live.on && edges.length > 1) {
+    const key = [S.layout, S.spacing, S.bCompat, edges.map(e => e.s + ">" + e.d).join(",")].join("|");
+    let res = bundleCache.get(key), ms = 0;
+    if (!res) {
+      const t0 = performance.now();
+      res = fdeb(edges.map(e => [[nodes[e.s].fx, nodes[e.s].fy, nodes[e.s].fz],
+                                 [nodes[e.d].fx, nodes[e.d].fy, nodes[e.d].fz]]), S.bCompat);
+      ms = performance.now() - t0;
+      if (bundleCache.size > 400) bundleCache.clear();
+      bundleCache.set(key, res);
+    }
+    lines = res.lines;
+    bundleInfo = `${res.pairs.toLocaleString()} compatible edge pairs` + (ms ? `, computed in ${ms.toFixed(0)} ms` : ", cached");
+  }
+
+  const links = edges.map((e, j) => {
+    const a = v.nodes[e.s], b = v.nodes[e.d], t = edgeT(e.n, nmaxE);
+    const op = O_MIN + (O_MAX - O_MIN) * t, rgb = colourAt(e.val / vmx);
+    return { source: a.id, target: b.id, w: W_MIN + (W_MAX - W_MIN) * t, rgb, op,
+             col: rgb.replace("rgb(", "rgba(").replace(")", `,${op.toFixed(3)})`),
+             path: lines ? bundledPath(lines[j], S.bStrength) : null,
+             particles: 1 + Math.min(4, Math.floor(Math.log2(1 + e.k))),
+             hover: `<b>${a.id} → ${b.id}</b><br>${e.n} links, ${e.k} negative<br>raw ${pct(e.k / e.n)}, ` +
+                    `smoothed ${pct((e.k + pri.edge[0]) / (e.n + pri.edge[0] + pri.edge[1]))}` };
+  });
+  const near = new Set(sel >= 0 ? [sel, ...edges.flatMap(e => [e.s, e.d])] : []);
+
+  // nodes: colour, size, hover, labels; with an isolated node, non-neighbours are faded
+  const ns = nodeStats(agg);
+  const act = ns.map(o => o.out + o.in + o.within);
+  const nmax = S.whole ? Math.max(1, ...act) : st.maxNode;
+  nodes.forEach((p, i) => {
+    const o = ns[i], nd = p.nd, faded = sel >= 0 && !near.has(i);
+    const val = v.within ? (o.within ? value(o.within, o.nwithin, pri.within) : null)
+                         : (o.out ? value(o.out, o.nout, pri.node) : null);
+    const r = act[i] ? 2 + 9 * Math.sqrt(act[i] / nmax) : 1.5;
+    p.core.scale.setScalar(r);
+    p.shell.scale.setScalar(r * (i === sel ? 1.8 : 1.45));
+    const col = val === null ? css("--surface-2") : colourAt(val / vmx);
+    p.core.material.color.set(col);
+    p.core.material.emissive.set(col).multiplyScalar(0.45);
+    p.core.material.opacity = faded ? 0.1 : act[i] ? 1 : 0.35;
+    p.shell.material.opacity = faded ? 0.05 : i === sel ? 0.95 : act[i] ? 0.6 : 0.2;
+    if (p.label) { p.label.visible = showLabels && !faded; p.label.position.set(0, r * 1.45 + 4, 0); }
+    let t = `<b>${nd.id}</b>` + (nd.kind === "sub" ? `<br>community: ${nd.community}` : "");
+    if (nd.members) t += `<br>${nd.members} subreddits`;
+    if (v.within) t += `<br>within: ${o.within} links, ${o.nwithin} negative (${o.within ? pct(o.nwithin / o.within) : "–"})`;
+    t += `<br>sends: ${o.out} links, ${o.nout} negative (${o.out ? pct(o.nout / o.out) : "–"})`;
+    t += `<br>receives: ${o.in} links, ${o.nin} negative (${o.in ? pct(o.nin / o.in) : "–"})`;
+    t += `<br><i>click: isolate${nd.kind === "community" && DATA.views.zoom[nd.id] ? " · double-click: enter" : ""}</i>`;
+    p.hover = t;
+  });
+
+  Graph.backgroundColor(css("--surface")).graphData({ nodes, links });
+  const vk = viewKey();
+  if (vk !== lastView) { resetCamera(lastView === null ? 0 : 600); lastView = vk; }   // new view: fit camera
+  drawColourbar(vmx);
+  drawLegend(v);
+  drawWidthLegend(nmaxE);
+
+  let txt = "";
+  if (isTop()) {
+    const L = live.on ? null : (live.layouts[S.layout] || v.layouts[S.layout]);
+    txt += live.on ? "<b>Layout:</b> live tuning (not frozen). "
+                   : `<b>Layout:</b> ${L.label} (${L.desc})${S.spacing !== 1 ? `, spacing ${S.spacing}` : ""}. `;
+    if (lines) txt += `<b>Bundling:</b> force-directed (FDEB), strength ${S.bStrength}, compatibility ≥ ${S.bCompat}: ${bundleInfo}. `;
+  }
+  if (sel >= 0) {
+    const out = edges.filter(e => e.s === sel), inn = edges.filter(e => e.d === sel);
+    const sum = (a, f) => a.reduce((x, e) => x + e[f], 0);
+    return txt + `<b>Isolated: ${S.sel}</b> (click empty space or press Esc to show all) — ${out.length} outgoing edges ` +
+           `(${sum(out, "n").toLocaleString()} links, ${sum(out, "k").toLocaleString()} negative), ${inn.length} incoming ` +
+           `(${sum(inn, "n").toLocaleString()} links, ${sum(inn, "k").toLocaleString()} negative) with ≥ ${S.minLinks} links. `;
+  }
+  return txt + `${links.length} of ${eligible} edges with ≥ ${S.minLinks} links drawn (most links first). `;
+}
+
+// ---------------------------------------------------------------- render
+function render() {
+  const v = view();
+  if (S.sel !== null && !v.nodes.some(n => n.id === S.sel)) S.sel = null;
+  const [w0, w1] = windowRange();
+  const agg = collect(w0, w1);
+  const heat = S.display === "heatmap";
+  if (heat && live.on) stopLive(false);
+  $("graph").hidden = heat; $("heat").hidden = !heat;
+  ["cbar", "help", "wlegend", "labelsbox", "reset"].forEach(id => ($(id).hidden = heat));   // network-only
+  syncTop();
+  let what;
+  if (heat) {
+    Graph.pauseAnimation();
+    $("legend").hidden = true;
+    const r = drawHeatmap(agg);
+    what = `${r.shown} cells with ≥ ${S.minLinks} links. `;
+  } else {
+    Graph.resumeAnimation();
+    what = drawNetwork(agg);
+  }
+  drawSeries();
+  $("maptitle").textContent = `${v.title} · ${windowText()}` + (S.sel !== null && !heat ? ` · isolated: ${S.sel}` : "");
+  $("winlabel").textContent = windowText();
+  let n = 0, k = 0;
+  for (const [, a] of agg) { n += a[0]; k += a[1]; }
+  const pri = v.prior;
+  $("caption").innerHTML = `<b>Population:</b> ${v.rule}. <b>This map:</b> ${n.toLocaleString()} links, ` +
+    `${k.toLocaleString()} negative (${n ? pct(k / n) : "–"}); ${what}Smoothing prior for edges: ` +
+    `α = ${pri.edge[0].toFixed(2)}, β = ${pri.edge[1].toFixed(2)} (mean ${pct(pri.edge[0] / (pri.edge[0] + pri.edge[1]))}).`;
+}
+
+// ---------------------------------------------------------------- top-view controls (V3)
+function syncTop() {
+  const show = isTop() && S.display === "network";
+  $("topctl").hidden = !show;
+  $("livepanel").hidden = !(show && live.on);
+  $("livebtn").disabled = live.on;
+  $("layout").disabled = $("spacing").disabled = live.on;
+  ["bstrength", "bcompat"].forEach(id => ($(id).disabled = !S.bundle || live.on));
+  $("bundle").disabled = live.on;
+  $("spacingv").textContent = S.spacing.toFixed(2);
+  $("bstrengthv").textContent = S.bStrength.toFixed(2);
+  $("bcompatv").textContent = S.bCompat.toFixed(2);
+}
+function initTop() {
+  const v = DATA.views.top;
+  $("layout").innerHTML = Object.entries(v.layouts).map(([k, L]) => `<option value="${k}" title="${L.desc}">${L.label}</option>`).join("");
+  $("layout").value = S.layout;
+  $("layout").onchange = e => { S.layout = e.target.value; applyLayout(); render(); resetCamera(); };
+  $("spacing").oninput = e => { S.spacing = +e.target.value; applyLayout(); render(); };
+  $("bundle").onchange = e => { S.bundle = e.target.checked; render(); };
+  $("bstrength").oninput = e => { S.bStrength = +e.target.value; render(); };
+  $("bcompat").onchange = e => { S.bCompat = +e.target.value; render(); };
+  $("bcompat").oninput = e => { $("bcompatv").textContent = (+e.target.value).toFixed(2); };
+  $("livebtn").onclick = startLive;
+  $("freeze").onclick = () => { stopLive(true); render(); };
+  $("cancel").onclick = () => { stopLive(false); render(); };
+  ["lrep", "ldist", "lstr", "lgrav"].forEach(id => ($(id).oninput = () => live.on && liveForces()));
+}
+
+// ---------------------------------------------------------------- init
+$("labels").onchange = e => { showLabels = e.target.checked; render(); };
+$("reset").onclick = () => resetCamera();
+$("display").addEventListener("click", e => { if (e.target.dataset.v) { S.display = e.target.dataset.v; syncControls(); render(); } });
+// registered before initControls' own handlers, so the isolation is cleared before the new view renders
+$("view").addEventListener("click", e => { if (e.target.dataset.v) S.sel = null; });
+$("cluster").addEventListener("change", () => { S.sel = null; });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && S.sel !== null) { S.sel = null; render(); } });
+initTop();
+resize();
+initControls();
+</script>
+</body>
+</html>

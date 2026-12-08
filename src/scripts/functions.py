@@ -79,19 +79,41 @@ EVENTS = {
     #"Travel ban executive order":  "2017-01-27",
 }
 
+# Small, cited list of 2015 moderation events (date = day of the announcement / action).
 MODERATION_EVENTS = {
-    "beatingwomen banned":               "2014-06-09",
-    "Pao becomes interim CEO":           "2014-11-10",  # verify; sources say Nov 2014
-    "Revenge-porn ban":                  "2015-02-24",  # verify; sources say Feb 2015
     "Anti-harassment policy announced":  "2015-05-14",
     "FPH + 4 subs banned":               "2015-06-10",
-    #"Victoria Taylor fired":             "2015-07-02",
-    "Blackout (mods privatise subs)":    "2015-07-03",  # verify; roughly July 2-3
-    #"Pao apologises":                    "2015-07-06",
+    "Blackout (mods privatise subs)":    "2015-07-02",
     "Pao resigns, Huffman CEO":          "2015-07-10",
-    #"Huffman previews quarantine":       "2015-07-29",  # verify; announcement reported ~this date
     "New content policy + CoonTown ban": "2015-08-05",
 }
+
+MODERATION_SOURCES = {
+    "Anti-harassment policy announced":
+        "https://thenextweb.com/news/reddit-is-finally-introducing-an-anti-harassment-policy",
+    "FPH + 4 subs banned":
+        "https://fortune.com/2015/06/10/reddit-censorship-ban",
+    "Blackout (mods privatise subs)":
+        "https://www.npr.org/sections/thetwo-way/2015/07/03/419756207/parts-of-social-sharing-site-reddit-go-dark-in-apparent-user-revolt",
+    "Pao resigns, Huffman CEO":
+        "https://www.itpro.com/strategy/24921/reddit-ceo-ellen-pao-quits-amid-user-revolt",
+    "New content policy + CoonTown ban":
+        "https://techcrunch.com/2015/08/05/reddit-finally-bans-rcoontown-and-other-hateful-subreddits-updates-user-policies",
+}
+
+# The intervention studied in the moderation analysis: the 2015-06-10 harassment bans.
+FPH_BAN_DATE = "2015-06-10"
+FPH_BANNED_SUBREDDITS = [
+    "fatpeoplehate", "hamplanethatred", "transfags", "neofag", "shitniggerssay",
+]
+
+
+def moderation_event_table() -> pd.DataFrame:
+    """The cited moderation events as a table (for the notebook / README)."""
+    return pd.DataFrame(
+        {"date": pd.to_datetime(pd.Series(MODERATION_EVENTS)),
+         "source": pd.Series(MODERATION_SOURCES)}
+    ).rename_axis("event")
 
 # --------------------------------------------------------------------------
 # Structure and quality
@@ -159,12 +181,52 @@ def duplicate_processing(links: pd.DataFrame, keep: str = "body") -> pd.DataFram
 
 
 def fuse_og_datasets(links1: pd.DataFrame, links2: pd.DataFrame) -> pd.DataFrame:
-    """Combine two links tables, keeping only the columns in EXPECTED_COLUMNS."""
-    links1["HYPERLINK_LOCATION"] = "body"
-    links2["HYPERLINK_LOCATION"] = "title"
-    out = pd.concat([links1, links2], axis=0, ignore_index=True)
+    """Stack the body (links1) and title (links2) tables.
 
-    return out.copy()
+    All original columns are retained, and a HYPERLINK_LOCATION column ("body" or
+    "title") is added. The input frames are not modified.
+    """
+    return pd.concat(
+        [links1.assign(HYPERLINK_LOCATION="body"),
+         links2.assign(HYPERLINK_LOCATION="title")],
+        axis=0, ignore_index=True,
+    )
+
+
+def load_embeddings(path) -> pd.DataFrame:
+    """Read the subreddit embeddings file.
+
+    The CSV has no header row, so it is read with header=None (otherwise the first
+    community would be used as column names and lost). Columns are named
+    'subreddit', 'e0', ..., 'e299'.
+    """
+    emb = pd.read_csv(path, header=None)
+    emb.columns = ["subreddit"] + [f"e{i}" for i in range(emb.shape[1] - 1)]
+    emb["subreddit"] = emb["subreddit"].astype(str).str.lower()
+    return emb
+
+
+def embedding_coverage(links: pd.DataFrame, emb: pd.DataFrame) -> pd.Series:
+    """How much of the hyperlink data can be matched to an embedding.
+
+    Reports coverage of subreddits (source, target, either) and of links
+    (both endpoints have an embedding), so the clustered population is explicit.
+    """
+    have = set(emb["subreddit"])
+    src = links["SOURCE_SUBREDDIT"].astype(str).str.lower()
+    tgt = links["TARGET_SUBREDDIT"].astype(str).str.lower()
+    subs = pd.unique(pd.concat([src, tgt]))
+    src_ok, tgt_ok = src.isin(have), tgt.isin(have)
+    return pd.Series({
+        "subreddits in embeddings": len(have),
+        "subreddits in links": len(subs),
+        "link subreddits with an embedding": int(pd.Series(subs).isin(have).sum()),
+        "share of link subreddits covered": round(float(pd.Series(subs).isin(have).mean()), 4),
+        "embedded subreddits that appear in links": len(have.intersection(subs)),
+        "share of links with both endpoints embedded": round(float((src_ok & tgt_ok).mean()), 4),
+        "share of links with source embedded": round(float(src_ok.mean()), 4),
+        "share of links with target embedded": round(float(tgt_ok.mean()), 4),
+    })
 
 def remove_low_activity(
     links: pd.DataFrame,
@@ -437,20 +499,50 @@ def plot_correlation_heatmap(props: pd.DataFrame, sample: int = 200_000):
     fig.tight_layout()
     return fig
 
-def add_events_to_plot(ax, events: dict, stagger: bool = True, **line_kw):
-    """Draw a dashed vertical line and a label above the axes for each event."""
+def add_events_to_plot(ax, events: dict, numbered: bool = False, fontsize: int = 7,
+                       pad: float = 0.01, **line_kw):
+    """Draw a dashed vertical line per event, with labels placed to avoid overlaps.
+
+    numbered=False: horizontal labels above the axes. Each label goes on the lowest
+    row where it does not overlap an earlier label (widths are measured).
+    numbered=True: only a number above each line, plus a key ("1: name (date)") as a
+    second legend to the right of the axes. Use it when events are close together.
+    """
+    from matplotlib.lines import Line2D
+
     xmin, xmax = ax.get_xlim()
     trans = ax.get_xaxis_transform()          # x in data units, y in axes fraction
     kw = dict(color="grey", ls="--", lw=1, alpha=0.8) | line_kw
+    renderer = ax.figure.canvas.get_renderer()
+    ax_width_px = ax.get_window_extent(renderer).width
 
-    for i, (name, date) in enumerate(events.items()):
+    visible = []
+    for name, date in sorted(events.items(), key=lambda kv: pd.Timestamp(kv[1])):
         x = pd.Timestamp(date)
-        if not (xmin <= ax.xaxis.convert_units(x) <= xmax):
-            continue                           # skip events outside the plotted range
+        xnum = ax.xaxis.convert_units(x)
+        if xmin <= xnum <= xmax:              # skip events outside the plotted range
+            visible.append((name, x, (xnum - xmin) / (xmax - xmin)))
+
+    row_end = []                              # right edge (axes fraction) used on each row
+    handles = []
+    for i, (name, x, frac) in enumerate(visible, start=1):
         ax.axvline(x, **kw)
-        y = 1.02 + (0.12 * (i % 2) if stagger else 0)   # alternate heights to reduce overlap
-        ax.text(x, y, name, transform=trans, rotation=45,
-                ha="left", va="bottom", fontsize=8)
+        txt = ax.text(x, 1.01, str(i) if numbered else name, transform=trans,
+                      ha="left", va="bottom", fontsize=fontsize, color="dimgrey")
+        width = txt.get_window_extent(renderer).width / ax_width_px + pad
+        row = next((r for r, end in enumerate(row_end) if frac >= end), len(row_end))
+        if row == len(row_end):
+            row_end.append(0)
+        row_end[row] = frac + width
+        txt.set_y(1.01 + 0.045 * row)
+        handles.append(Line2D([], [], **kw, label=f"{i}: {name} ({x:%Y-%m-%d})"))
+
+    if numbered and handles:
+        old = ax.get_legend()
+        ax.legend(handles=handles, title="events", fontsize=fontsize, title_fontsize=fontsize,
+                  loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False)
+        if old is not None:
+            ax.add_artist(old)                # keep the data legend too
     return ax
 
 
@@ -489,121 +581,60 @@ def find_clusters(df, n_clusters=10):
     return clustered_df
 
 
-def plot_clusters_umap(clustered_df, dimension=2):
+def cluster_palette(n: int) -> list:
+    """n distinguishable categorical colours (glasbey, from colorcet, a datashader dependency)."""
+    try:
+        import colorcet as cc
+        return list(cc.glasbey_category10[:n])
+    except ImportError:                       # fallback: tab20 + tab20b
+        cols = list(plt.cm.tab20.colors) + list(plt.cm.tab20b.colors)
+        return cols[:n]
+
+
+def plot_clusters_umap(clustered_df, dimension=2, labels: dict | None = None,
+                       point_size: float=2, random_state: int = 42):
     """
-    Visualizes communities and their clusters using a 2D or 3D UMAP projection.
+    Visualizes communities and their clusters using a 2D or 3D or 3D UMAP projection.
+
+    UMAP is only a view of the embedding space: nearby points have similar
+    audiences, but the picture alone does not validate the topics of the clusters.
     Displays each cluster number at its center.
 
     Parameters:
-        clustered_df (pd.DataFrame): DataFrame with community names in the first
-                                     column, embeddings in the remaining columns,
-                                     and a 'cluster' column.
-        dimension (int): Number of dimensions (2 or 3).
+        clustered_df (pd.DataFrame): community names in the first column,
+                                     embedding vectors in the next columns, and a
+                                     'cluster' column.
+        dimension (int): number of dimensions (2 or 3).
+        labels (dict, optional): {cluster id: short topic name} for the legend.
 
     Returns:
-        None: Displays a UMAP scatter plot.
+        (fig, coords): the figure and the UMAP coordinates (n x dimension), so the
+        same projection can be reused, e.g. as a network layout.
     """
-
-    # Select embedding vectors
-    X = clustered_df.iloc[:, 1:-1]
-
-    # Ensure dimension is either 2 or 3
-    if dimension not in [2, 3]:
+    X = clustered_df.drop(columns=[clustered_df.columns[0], "cluster"])
+    if dimension not in (2, 3):
         dimension = 2
+    coords = umap.UMAP(n_components=dimension, metric="cosine",
+                       random_state=random_state).fit_transform(X)
 
-    # Apply UMAP
-    coords = umap.UMAP(
-        n_components=dimension,
-        metric="cosine",
-        random_state=42
-    ).fit_transform(X)
+    clusters = np.sort(clustered_df["cluster"].unique())
+    colours = dict(zip(clusters, cluster_palette(len(clusters))))
+    fig = plt.figure(figsize=(11, 8))
+    ax = fig.add_subplot(111, projection="3d" if dimension == 3 else None)
+    for c in clusters:
+        m = (clustered_df["cluster"] == c).to_numpy()
+        name = f"{c}: {labels[c]}" if labels and c in labels else str(c)
+        ax.scatter(*coords[m].T, s=point_size, color=colours[c], label=name)
 
-    n_clusters = clustered_df["cluster"].nunique()
-
-    cmap = plt.get_cmap("tab20", n_clusters)
-    
-    norm = mcolors.BoundaryNorm(
-    np.arange(-0.5, n_clusters + 0.5, 1),
-    cmap.N)
-
-    # Create cluster labels
-    labels = clustered_df["cluster"]
-
-    if dimension == 2:
-        fig = plt.figure(figsize=(12, 9))
-        ax = fig.add_subplot(111)
-
-        scatter = plt.scatter(
-            coords[:, 0], coords[:, 1],
-            c=labels,
-            cmap=cmap,
-            norm=norm,
-            s=2
-        )
-
-        # Add cluster numbers at their centers
-        for cluster_id in labels.unique():
-            mask = labels == cluster_id
-            center_x = coords[mask, 0].mean()
-            center_y = coords[mask, 1].mean()
-
-            ax.text(
-                center_x, center_y,
-                str(cluster_id),
-                fontsize=12,
-                fontweight="bold",
-                ha="center",
-                va="center",
-                bbox=dict(facecolor="white", alpha=0.8, edgecolor="black")
-            )
-
-        ax.set_xlabel("UMAP 1")
-        ax.set_ylabel("UMAP 2")
-        ax.set_title("Reddit communities - UMAP clusters")
-        
-
-
-    else:
-        fig = plt.figure(figsize=(12, 9))
-        ax = fig.add_subplot(111, projection="3d")
-
-        scatter = ax.scatter(
-            coords[:, 0], coords[:, 1], coords[:, 2],
-            c=labels,
-            cmap=cmap,
-            norm=norm,
-            s=2
-        )
-
-        # Add cluster numbers at their centers
-        for cluster_id in labels.unique():
-            mask = labels == cluster_id
-            center_x = coords[mask, 0].mean()
-            center_y = coords[mask, 1].mean()
-            center_z = coords[mask, 2].mean()
-
-            ax.text(
-                center_x, center_y, center_z,
-                str(cluster_id),
-                fontsize=8,
-                fontweight="bold",
-                bbox=dict(facecolor="white", alpha=0.8)
-            )
-
-        ax.set_xlabel("UMAP 1")
-        ax.set_ylabel("UMAP 2")
+    ax.set_xlabel("UMAP 1")
+    ax.set_ylabel("UMAP 2")
+    if dimension == 3:
         ax.set_zlabel("UMAP 3")
-        ax.set_title("Reddit communities - UMAP clusters")
-
-    plt.colorbar(
-        scatter,
-        ax=ax,
-        ticks=np.arange(n_clusters),
-        boundaries=np.arange(-0.5, n_clusters + 0.5, 1),
-        spacing="uniform",
-        label="Cluster number")
-    
-    plt.show()
+    ax.set_title(f"Reddit communities: K-means clusters ({dimension}D UMAP)")
+    ax.legend(title="cluster", markerscale=6, fontsize=7, ncol=1,
+              bbox_to_anchor=(1.02, 1), loc="upper left", frameon=False)
+    fig.tight_layout()
+    return fig, coords
 
 
 
