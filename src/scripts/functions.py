@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import inspect
+import io
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -13,6 +15,7 @@ import umap
 from sklearn.neighbors import NearestNeighbors
 import networkx as nx
 import matplotlib.colors as mcolors
+import matplotlib.dates as mdates
 
 
 EXPECTED_COLUMNS = [
@@ -20,8 +23,8 @@ EXPECTED_COLUMNS = [
     "TARGET_SUBREDDIT",
     "POST_ID",
     "TIMESTAMP",
-    "POST_LABEL",
-    "POST_PROPERTIES",
+    "LINK_SENTIMENT",
+    "PROPERTIES",
 ]
 
 # The 86 post features, in file order (from the SNAP page; verify the order
@@ -86,6 +89,24 @@ MODERATION_EVENTS = {
     "Blackout (mods privatise subs)":    "2015-07-02",
     "Pao resigns, Huffman CEO":          "2015-07-10",
     "New content policy + CoonTown ban": "2015-08-05",
+}
+
+# Targeted bans that are visible in the hyperlink data (the June 2015 bans, e.g.
+# fatpeoplehate or coontown, are absent from the SNAP files and cannot be studied).
+#June 10th 2015: FPH, Hamplanethatred, Transfags, neofag, shitniggerssay.
+BANS = {
+    "altright": {
+        "date": "2017-02-01",
+        "also_banned": ["alternativeright"],
+        "source": "reported by TechCrunch, Fortune and Engadget on 2017-02-01",
+    },
+    "publichealthwatch": {
+        "date": "2016-10-01",
+        # enoughhillhate also stops on 2016-09-30, about an hour earlier, so it is
+        # treated as removed at the same time (excluded from outcomes and controls).
+        "also_banned": ["enoughhillhate"],
+        "source": "inferred from the data (last link on 2016-09-30); no external source found",
+    },
 }
 
 MODERATION_SOURCES = {
@@ -181,29 +202,17 @@ def duplicate_processing(links: pd.DataFrame, keep: str = "body") -> pd.DataFram
 
 
 def fuse_og_datasets(links1: pd.DataFrame, links2: pd.DataFrame) -> pd.DataFrame:
-    """Stack the body (links1) and title (links2) tables.
+    """Stack the body (`links1`) and title (`links2`) hyperlink tables.
 
-    All original columns are retained, and a HYPERLINK_LOCATION column ("body" or
-    "title") is added. The input frames are not modified.
+    All original columns are retained, and a HYPERLINK_LOCATION column
+    ("body" or "title") is added to record where the link appeared in the post.
+    The input frames are not modified.
     """
     return pd.concat(
-        [links1.assign(HYPERLINK_LOCATION="body"),
-         links2.assign(HYPERLINK_LOCATION="title")],
-        axis=0, ignore_index=True,
+        [links1.assign(HYPERLINK_LOCATION="body"), links2.assign(HYPERLINK_LOCATION="title")],
+        axis=0,
+        ignore_index=True,
     )
-
-
-def load_embeddings(path) -> pd.DataFrame:
-    """Read the subreddit embeddings file.
-
-    The CSV has no header row, so it is read with header=None (otherwise the first
-    community would be used as column names and lost). Columns are named
-    'subreddit', 'e0', ..., 'e299'.
-    """
-    emb = pd.read_csv(path, header=None)
-    emb.columns = ["subreddit"] + [f"e{i}" for i in range(emb.shape[1] - 1)]
-    emb["subreddit"] = emb["subreddit"].astype(str).str.lower()
-    return emb
 
 
 def embedding_coverage(links: pd.DataFrame, emb: pd.DataFrame) -> pd.Series:
@@ -228,6 +237,7 @@ def embedding_coverage(links: pd.DataFrame, emb: pd.DataFrame) -> pd.Series:
         "share of links with target embedded": round(float(tgt_ok.mean()), 4),
     })
 
+
 def remove_low_activity(
     links: pd.DataFrame,
     period_minimum: float = 1,
@@ -238,10 +248,15 @@ def remove_low_activity(
 ) -> pd.DataFrame:
     """Keep links whose endpoint subreddit(s) are active enough.
 
-    mode="per_period": a subreddit counts only in the periods where it has >= `minimum` links.
+    mode="per_period": a subreddit counts only in the periods where it has >= `period_minimum` links.
     mode="mean":   a subreddit is kept (in all its periods) if its mean links per period
-                   over every period in the data's span (empty ones count as 0) is >= `minimum`.
+                   over every period in the data's span (empty ones count as 0) is >= `period_minimum`.
     mode="median": same, but with the median instead of the mean.
+
+    The mean and median rules select different populations: neither result is a
+    subset of the other in general. The threshold is on link *counts*, so it does
+    not guarantee that a kept subreddit has several distinct neighbours, nor that
+    the remaining graph is connected; check with `connectivity_report`.
     """
     if direction not in {"out", "in", "both"}:
         raise ValueError("direction must be 'out', 'in' or 'both'")
@@ -289,6 +304,32 @@ def trim_to_period(links: pd.DataFrame, start: str , end: str ) -> pd.DataFrame:
     end = pd.Timestamp(end) + pd.Timedelta(days=1)
     return links[(links["TIMESTAMP"] >= start) & (links["TIMESTAMP"] < end)]
 
+
+def connectivity_report(links: pd.DataFrame) -> pd.Series:
+    """Neighbour counts and connectedness of the subreddit hyperlink graph.
+
+    A link-count threshold does not guarantee that each subreddit links to several
+    distinct subreddits, or that the graph is connected, so this checks both.
+    Neighbours are counted ignoring direction.
+    """
+    G = nx.from_pandas_edgelist(
+        links.drop_duplicates(["SOURCE_SUBREDDIT", "TARGET_SUBREDDIT"]),
+        "SOURCE_SUBREDDIT", "TARGET_SUBREDDIT", create_using=nx.DiGraph,
+    )
+    n_neigh = pd.Series({n: len(set(G.successors(n)) | set(G.predecessors(n))) for n in G})
+    weak = list(nx.weakly_connected_components(G))
+    return pd.Series(
+        {
+            "subreddits (nodes)": G.number_of_nodes(),
+            "distinct directed pairs (edges)": G.number_of_edges(),
+            "median distinct neighbours": float(n_neigh.median()),
+            "subreddits with only 1 neighbour": int((n_neigh == 1).sum()),
+            "weakly connected components": len(weak),
+            "largest component (share of nodes)": round(max(map(len, weak)) / G.number_of_nodes(), 3),
+            "strongly connected components": nx.number_strongly_connected_components(G),
+        }
+    )
+
 # --------------------------------------------------------------------------
 # Distributions
 # --------------------------------------------------------------------------
@@ -296,9 +337,14 @@ def sentiment_balance(links: pd.DataFrame) -> pd.DataFrame:
     counts = links["LINK_SENTIMENT"].value_counts().sort_index()
     return pd.DataFrame({"links": counts, "share": (counts / counts.sum()).round(4)})
 
-def subreddit_table(links: pd.DataFrame) -> pd.DataFrame:
-    """One row per subreddit: links sent/received, negative/neutral-positive counts and shares (%)."""
-    neg = links["LINK_SENTIMENT"].eq(-1)
+def subreddit_table(links: pd.DataFrame, neg: pd.Series | None = None) -> pd.DataFrame:
+    """One row per subreddit: links sent/received, negative (-1) and non-negative (+1) counts and shares (%).
+
+    `neg` is an optional boolean Series aligned with `links` that marks which links count
+    as negative (default: LINK_SENTIMENT == -1). Pass e.g. a VADER- or LIWC-based flag
+    to build the same table from another negativity measure.
+    """
+    neg = links["LINK_SENTIMENT"].eq(-1) if neg is None else neg.reindex(links.index).fillna(False).astype(bool)
     t = pd.concat(
         {
             "out": links.groupby("SOURCE_SUBREDDIT", observed=True).size(),
@@ -311,11 +357,11 @@ def subreddit_table(links: pd.DataFrame) -> pd.DataFrame:
     t.index.name = "subreddit"
 
     t["total"] = t["out"] + t["in"]
-    t["pos_out"] = t["out"] - t["neg_out"]
-    t["pos_in"] = t["in"] - t["neg_in"]
+    t["nonneg_out"] = t["out"] - t["neg_out"]
+    t["nonneg_in"] = t["in"] - t["neg_in"]
     for name, num, den in [
         ("neg_out_share", "neg_out", "out"), ("neg_in_share", "neg_in", "in"),
-        ("pos_out_share", "pos_out", "out"), ("pos_in_share", "pos_in", "in"),
+        ("nonneg_out_share", "nonneg_out", "out"), ("nonneg_in_share", "nonneg_in", "in"),
     ]:
         t[name] = 100 * t[num] / t[den].where(t[den] > 0)   # NaN if it never sent/received
     return t
@@ -334,8 +380,8 @@ def top_sentiment_subreddits(
     min_links: int = 20,
     ascending: bool = False,
 ) -> pd.DataFrame:
-    """Top n subreddits by `stat` (e.g. 'neg_out_share', 'neg_in_share', 'pos_out_share',
-    'pos_in_share', or a count such as 'neg_out'), with sent/received totals alongside.
+    """Top n subreddits by `stat` (e.g. 'neg_out_share', 'neg_in_share', 'nonneg_out_share',
+    'nonneg_in_share', or a count such as 'neg_out'), with sent/received totals alongside.
     Subreddits with fewer than `min_links` links in the stat's direction are excluded."""
     t = subreddit_table(links)
     if stat not in t.columns:
@@ -440,13 +486,6 @@ def size_vs_negativity(links: pd.DataFrame, min_links: int = 20, direction: str 
 # --------------------------------------------------------------------------
 # Plots
 # --------------------------------------------------------------------------
-def _mark_events(ax, events: dict | None):
-    for name, date in (events or {}).items():
-        ax.axvline(pd.Timestamp(date), color="grey", ls="--", lw=0.8)
-        ax.text(pd.Timestamp(date), ax.get_ylim()[1], f" {name}", rotation=90,
-                va="top", fontsize=7, color="grey")
-
-
 def plot_periodicaly(links: pd.DataFrame, events: dict | None = EVENTS):
     wk = period_counts(links, period="W")
     fig, axes = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
@@ -454,8 +493,9 @@ def plot_periodicaly(links: pd.DataFrame, events: dict | None = EVENTS):
     axes[0].set_ylabel("links per week")
     axes[1].plot(wk.index, wk["neg_share"], color="tab:red")
     axes[1].set_ylabel("share negative")
-    for ax in axes:
-        _mark_events(ax, events)
+    if events:
+        add_events_to_plot(axes[0], events, show_key=False)
+        add_events_to_plot(axes[1], events, number_lines=False)
     fig.tight_layout()
     return fig
 
@@ -499,59 +539,116 @@ def plot_correlation_heatmap(props: pd.DataFrame, sample: int = 200_000):
     fig.tight_layout()
     return fig
 
-def add_events_to_plot(ax, events: dict, numbered: bool = False, fontsize: int = 7,
+def add_events_to_plot(ax, events: dict, numbered: bool = True, show_key: bool = True,
+                       number_lines: bool = True, fontsize: int = 8, min_gap: float = 0.03,
                        pad: float = 0.01, **line_kw):
-    """Draw a dashed vertical line per event, with labels placed to avoid overlaps.
+    """Draw a dashed vertical line per event in the plotted range.
 
-    numbered=False: horizontal labels above the axes. Each label goes on the lowest
-    row where it does not overlap an earlier label (widths are measured).
-    numbered=True: only a number above each line, plus a key ("1: name (date)") as a
-    second legend to the right of the axes. Use it when events are close together.
+    numbered=True (default): a small number on each line, plus a key
+    ("1  2015-06-10  name") to the right of the axes. Long names are not written on
+    the plot, so close dates do not overlap. Numbers closer than `min_gap`
+    (fraction of the x-range) are pushed onto a lower row.
+      show_key=False      -> no key (e.g. on the upper panel of a shared-x figure)
+      number_lines=False  -> no numbers on the lines (key only)
+    numbered=False: the full names, horizontally above the axes. Each label goes on
+    the lowest row where it does not overlap an earlier label (widths are measured,
+    plus `pad`).
     """
-    from matplotlib.lines import Line2D
-
     xmin, xmax = ax.get_xlim()
     trans = ax.get_xaxis_transform()          # x in data units, y in axes fraction
     kw = dict(color="grey", ls="--", lw=1, alpha=0.8) | line_kw
-    renderer = ax.figure.canvas.get_renderer()
-    ax_width_px = ax.get_window_extent(renderer).width
 
-    visible = []
+    visible = []                              # (timestamp, name, fraction of x-range)
     for name, date in sorted(events.items(), key=lambda kv: pd.Timestamp(kv[1])):
         x = pd.Timestamp(date)
         xnum = ax.xaxis.convert_units(x)
         if xmin <= xnum <= xmax:              # skip events outside the plotted range
-            visible.append((name, x, (xnum - xmin) / (xmax - xmin)))
+            visible.append((x, name, (xnum - xmin) / (xmax - xmin)))
 
-    row_end = []                              # right edge (axes fraction) used on each row
-    handles = []
-    for i, (name, x, frac) in enumerate(visible, start=1):
+    if numbered:
+        last_x_per_row: list[float] = []
+        key = []
+        for i, (x, name, frac) in enumerate(visible, start=1):
+            ax.axvline(x, **kw)
+            key.append(f"{i:>2}  {x:%Y-%m-%d}  {name}")
+            if not number_lines:
+                continue
+            row = next((r for r, last in enumerate(last_x_per_row) if frac - last >= min_gap),
+                       len(last_x_per_row))
+            if row == len(last_x_per_row):
+                last_x_per_row.append(frac)
+            else:
+                last_x_per_row[row] = frac
+            ax.text(x, 0.98 - 0.05 * row, str(i), transform=trans, ha="center", va="top",
+                    fontsize=fontsize,
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="grey", lw=0.5))
+        if show_key and key:
+            ax.text(1.01, 1.0, "Events\n" + "\n".join(key), transform=ax.transAxes,
+                    ha="left", va="top", fontsize=fontsize, family="monospace")
+        return ax
+
+    renderer = ax.figure.canvas.get_renderer()
+    ax_width_px = ax.get_window_extent(renderer).width
+    row_end: list[float] = []                 # right edge (axes fraction) used on each row
+    for x, name, frac in visible:
         ax.axvline(x, **kw)
-        txt = ax.text(x, 1.01, str(i) if numbered else name, transform=trans,
-                      ha="left", va="bottom", fontsize=fontsize, color="dimgrey")
+        txt = ax.text(x, 1.01, name, transform=trans, ha="left", va="bottom",
+                      fontsize=fontsize, color="dimgrey")
         width = txt.get_window_extent(renderer).width / ax_width_px + pad
         row = next((r for r, end in enumerate(row_end) if frac >= end), len(row_end))
         if row == len(row_end):
             row_end.append(0)
         row_end[row] = frac + width
         txt.set_y(1.01 + 0.045 * row)
-        handles.append(Line2D([], [], **kw, label=f"{i}: {name} ({x:%Y-%m-%d})"))
-
-    if numbered and handles:
-        old = ax.get_legend()
-        ax.legend(handles=handles, title="events", fontsize=fontsize, title_fontsize=fontsize,
-                  loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False)
-        if old is not None:
-            ax.add_artist(old)                # keep the data legend too
     return ax
 
 
 # --------------------------------------------------------------------------
 # Cluster function
 # --------------------------------------------------------------------------
+EMBEDDING_DIM = 300
+ID_COL = "subreddit"
+EMB_COLS = [f"dim_{i}" for i in range(EMBEDDING_DIM)]
+
+# Kelly's colours of maximum contrast (white removed). Clusters beyond this list
+# reuse a colour with a different marker, so every cluster stays distinguishable.
+CATEGORICAL_COLORS = [
+    "#222222", "#E8B900", "#875692", "#F38400", "#A1CAF1", "#BE0032", "#C2B280",
+    "#848482", "#008856", "#E68FAC", "#0067A5", "#F99379", "#604E97", "#F6A600",
+    "#B3446C", "#DCD300", "#882D17", "#8DB600", "#654522", "#E25822", "#2B3D26",
+]
+CATEGORICAL_MARKERS = ["o", "^", "s", "D"]
 
 
+def load_embeddings(path) -> pd.DataFrame:
+    """Read the SNAP subreddit embeddings file.
 
+    The file has no header row, so it is read with header=None (otherwise the
+    first subreddit would be used as column names and lost). Columns are named
+    'subreddit' and 'dim_0' ... 'dim_299'.
+    """
+    emb = pd.read_csv(path, header=None)
+    if emb.shape[1] != EMBEDDING_DIM + 1:
+        raise ValueError(f"expected {EMBEDDING_DIM + 1} columns, got {emb.shape[1]}")
+    emb.columns = [ID_COL] + EMB_COLS
+    emb[ID_COL] = emb[ID_COL].astype(str).str.lower()
+    return emb
+
+
+def _embedding_matrix(df: pd.DataFrame) -> np.ndarray:
+    """The dim_* columns as an array, with a clear error for frames not made by load_embeddings."""
+    if not set(EMB_COLS).issubset(df.columns):
+        raise ValueError(
+            "embedding columns 'dim_0'...'dim_299' not found: load the file with "
+            "fn.load_embeddings(path) instead of pd.read_csv (the file has no header row)"
+        )
+    return df[EMB_COLS].to_numpy()
+
+
+def cluster_style(cluster_id: int) -> tuple[str, str]:
+    """(colour, marker) for a cluster id, from the categorical palette."""
+    n = len(CATEGORICAL_COLORS)
+    return CATEGORICAL_COLORS[cluster_id % n], CATEGORICAL_MARKERS[(cluster_id // n) % len(CATEGORICAL_MARKERS)]
 
 
 def find_clusters(df, n_clusters=10):
@@ -559,26 +656,69 @@ def find_clusters(df, n_clusters=10):
     Groups communities using K-means on L2-normalized embeddings.
 
     Parameters:
-        df (pd.DataFrame): Community names in the first column,
-                           embeddings in the remaining columns.
+        df (pd.DataFrame): Output of load_embeddings ('subreddit' + 'dim_*' columns).
         n_clusters (int): Number of clusters to create.
 
     Returns:
-        pd.DataFrame: Original DataFrame with an additional 'cluster' column.
+        pd.DataFrame: Copy of df with an additional 'cluster' column.
     """
-
-    # Select and normalize embeddings
-    X = normalize(df.iloc[:, 1:], norm="l2")
-
-    # Apply K-means
+    X = normalize(_embedding_matrix(df), norm="l2")
     kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
-    clusters = kmeans.fit_predict(X)
-
-    # Add cluster labels
     clustered_df = df.copy()
-    clustered_df["cluster"] = clusters
-
+    clustered_df["cluster"] = kmeans.fit_predict(X)
     return clustered_df
+
+
+def cluster_summary(clustered_df, activity: pd.Series | None = None, n_examples: int = 8):
+    """One row per cluster: size and example members.
+
+    If `activity` (subreddit -> link count) is given, the examples are the most
+    active members, which are usually the easiest to recognise.
+    """
+    rows = []
+    for cid, group in clustered_df.groupby("cluster"):
+        names = group[ID_COL]
+        if activity is not None:
+            names = names.iloc[np.argsort(-names.map(activity).fillna(0).to_numpy(), kind="stable")]
+        rows.append({"cluster": cid, "n_communities": len(group),
+                     "examples": ", ".join(names.head(n_examples))})
+    return pd.DataFrame(rows).set_index("cluster")
+
+
+def links_in_cluster(
+    links: pd.DataFrame,
+    clustered_df: pd.DataFrame,
+    cluster_id: int,
+    mode: str = "both",
+    cluster_col: str = "cluster",
+) -> pd.DataFrame:
+    """
+    Keeps only the hyperlinks involving subreddits of a given cluster.
+
+    Parameters:
+        links (pd.DataFrame): Hyperlinks with SOURCE_SUBREDDIT / TARGET_SUBREDDIT columns.
+        clustered_df (pd.DataFrame): Output of find_clusters.
+        cluster_id (int): The cluster to keep.
+        mode (str): "both"   -> source AND target in the cluster (intra-cluster links)
+                    "source" -> source in the cluster
+                    "target" -> target in the cluster
+                    "either" -> source OR target in the cluster
+        cluster_col (str): Name of the column holding the cluster labels.
+
+    Returns:
+        pd.DataFrame: Filtered hyperlinks.
+    """
+    names = clustered_df.loc[clustered_df[cluster_col] == cluster_id, ID_COL]
+    members = set(names.astype(str).str.lower())
+
+    src = links["SOURCE_SUBREDDIT"].astype(str).str.lower().isin(members)
+    tgt = links["TARGET_SUBREDDIT"].astype(str).str.lower().isin(members)
+
+    masks = {"both": src & tgt, "source": src, "target": tgt, "either": src | tgt}
+    if mode not in masks:
+        raise ValueError(f"mode must be one of {list(masks)}, got {mode!r}")
+
+    return links[masks[mode]].reset_index(drop=True)
 
 
 def cluster_palette(n: int) -> list:
@@ -591,75 +731,64 @@ def cluster_palette(n: int) -> list:
         return cols[:n]
 
 
-def plot_clusters_umap(clustered_df, dimension=2, labels: dict | None = None,
-                       point_size: float=2, random_state: int = 42):
+def plot_clusters_umap(clustered_df, dimension=2, point_size=4,
+                       title="Subreddit embeddings, UMAP projection",
+                       labels: dict | None = None, random_state: int = 42):
     """
-    Visualizes communities and their clusters using a 2D or 3D or 3D UMAP projection.
+    Projects the embeddings to 2D (or 3D) with UMAP and colours points by cluster.
 
-    UMAP is only a view of the embedding space: nearby points have similar
-    audiences, but the picture alone does not validate the topics of the clusters.
-    Displays each cluster number at its center.
+    UMAP keeps nearby points nearby, so tight groups are communities with similar
+    users. Distances between far-apart groups and the axes themselves have no
+    direct meaning.
 
     Parameters:
-        clustered_df (pd.DataFrame): community names in the first column,
-                                     embedding vectors in the next columns, and a
-                                     'cluster' column.
-        dimension (int): number of dimensions (2 or 3).
+        clustered_df (pd.DataFrame): Output of find_clusters.
+        dimension (int): 2 or 3.
+        point_size (float): Marker size.
+        title (str): Plot title.
         labels (dict, optional): {cluster id: short topic name} for the legend.
+        random_state (int): UMAP seed.
 
     Returns:
-        (fig, coords): the figure and the UMAP coordinates (n x dimension), so the
+        (fig, coords): The figure and the UMAP coordinates (n x dimension), so the
         same projection can be reused, e.g. as a network layout.
     """
-    X = clustered_df.drop(columns=[clustered_df.columns[0], "cluster"])
     if dimension not in (2, 3):
-        dimension = 2
-    coords = umap.UMAP(n_components=dimension, metric="cosine",
-                       random_state=random_state).fit_transform(X)
+        raise ValueError("dimension must be 2 or 3")
 
-    clusters = np.sort(clustered_df["cluster"].unique())
-    colours = dict(zip(clusters, cluster_palette(len(clusters))))
-    fig = plt.figure(figsize=(11, 8))
+    # On umap-learn >= 0.6, compatibility_layout=True keeps the 0.5.x layout (and
+    # silences its FutureWarning); older versions don't accept the argument.
+    # n_jobs=1 is what random_state forces anyway.
+    umap_kwargs = dict(n_components=dimension, metric="cosine", random_state=random_state, n_jobs=1)
+    if "compatibility_layout" in inspect.signature(umap.UMAP.__init__).parameters:
+        umap_kwargs["compatibility_layout"] = True
+    coords = umap.UMAP(**umap_kwargs).fit_transform(_embedding_matrix(clustered_df))
+    cluster_ids = clustered_df["cluster"].to_numpy()
+
+    fig = plt.figure(figsize=(12, 9))
     ax = fig.add_subplot(111, projection="3d" if dimension == 3 else None)
-    for c in clusters:
-        m = (clustered_df["cluster"] == c).to_numpy()
-        name = f"{c}: {labels[c]}" if labels and c in labels else str(c)
-        ax.scatter(*coords[m].T, s=point_size, color=colours[c], label=name)
+
+    for cid in np.unique(cluster_ids):
+        mask = cluster_ids == cid
+        color, marker = cluster_style(int(cid))
+        pts = [coords[mask, d] for d in range(dimension)]
+        name = f"{cid}: {labels[cid]}" if labels and cid in labels else str(cid)
+        ax.scatter(*pts, s=point_size, color=color, marker=marker, alpha=0.7,
+                   label=f"{name} (n={mask.sum()})", linewidths=0)
+        center = [np.median(p) for p in pts]
+        ax.text(*center, str(cid), fontsize=9, fontweight="bold", ha="center", va="center",
+                bbox=dict(facecolor="white", alpha=0.8, edgecolor=color, lw=1.5))
 
     ax.set_xlabel("UMAP 1")
     ax.set_ylabel("UMAP 2")
     if dimension == 3:
         ax.set_zlabel("UMAP 3")
-    ax.set_title(f"Reddit communities: K-means clusters ({dimension}D UMAP)")
-    ax.legend(title="cluster", markerscale=6, fontsize=7, ncol=1,
-              bbox_to_anchor=(1.02, 1), loc="upper left", frameon=False)
+    ax.set_title(title)
+    ax.legend(title="Cluster", loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=8,
+              markerscale=8 / max(point_size, 1) ** 0.5, ncol=1 + (len(np.unique(cluster_ids)) > 15))
     fig.tight_layout()
     return fig, coords
 
-
-
-def create_knn_graph(knn_df):
-    """
-    Creates a graph of Reddit communities based on their K nearest neighbors.
-
-    Parameters:
-        knn_df (pd.DataFrame): Output of find_knn(), containing subreddit
-                               names and their nearest neighbors.
-
-    Returns:
-        nx.Graph: Network graph with communities as nodes
-    """
-
-    G = nx.Graph()
-
-    # Creation of the graph, communities by communities
-    for _, row in knn_df.iterrows():
-        source = row["subreddit"]
-
-        for neighbor in row["neighbors"]:
-            G.add_edge(source, neighbor)
-
-    return G
 
 def find_knn(df, k=5):
     """
@@ -667,92 +796,92 @@ def find_knn(df, k=5):
     using cosine similarity between their embeddings.
 
     Parameters:
-        df (pd.DataFrame): Community names in the first column,
-                           embeddings in the remaining columns.
+        df (pd.DataFrame): Output of load_embeddings (or a row subset of it).
         k (int): Number of nearest neighbors to find.
 
     Returns:
         pd.DataFrame: Table containing each community and its k nearest neighbors.
     """
+    names = df[ID_COL].to_numpy()
+    X = _embedding_matrix(df)
+    _, indices = NearestNeighbors(n_neighbors=k + 1, metric="cosine").fit(X).kneighbors(X)
+    # column 0 is the community itself
+    return pd.DataFrame({"subreddit": names, "neighbors": [list(names[row[1:]]) for row in indices]})
 
-    # Extract community names and embeddings
-    names = df.iloc[:, 0]
-    X = df.iloc[:, 1:]
 
-    # Fit nearest neighbors model
-    knn = NearestNeighbors(n_neighbors=k + 1, metric="cosine")
-    knn.fit(X)
+def create_knn_graph(knn_df):
+    """
+    Creates an undirected graph with an edge between each community and each
+    of its k nearest neighbours.
 
-    # Find nearest neighbors
-    distances, indices = knn.kneighbors(X)
+    Parameters:
+        knn_df (pd.DataFrame): Output of find_knn().
 
-    # Create results
-    results = []
-
-    for i in range(len(names)):
-        neighbors = []
-
-        for j in range(1, k + 1):  # Skip the community itself
-            neighbors.append(names.iloc[indices[i, j]])
-
-        results.append({
-            "subreddit": names.iloc[i],
-            "neighbors": neighbors
-        })
-
-    return pd.DataFrame(results)
+    Returns:
+        nx.Graph: Network graph with communities as nodes.
+    """
+    G = nx.Graph()
+    for source, neighbors in zip(knn_df["subreddit"], knn_df["neighbors"]):
+        G.add_node(source)
+        G.add_edges_from((source, n) for n in neighbors)
+    return G
 
 
 def plot_knn_graph(G, shownames=True, font=7, title="KNN graph",
-                   highlighted_communities=None):
+                   highlighted_communities=None, clusters: dict | None = None,
+                   highlight_label="highlighted", seed=42):
     """
-    Visualizes a KNN graph of Reddit communities.
+    Draws a kNN graph with a force-directed (spring) layout: linked nodes attract,
+    all nodes repel, so densely connected groups of similar communities end up close.
+
     Parameters:
-        G (nx.Graph): NetworkX graph containing communities and weighted edges.
-        shownames (boolean)   : true to show names, false to hide them
-        font (int) : fontsize of the names
-        title (string) : title of the graph
-        highlighted_communities (list): Communities to highlight in red.
+        G (nx.Graph): Output of create_knn_graph.
+        shownames (bool): Show node names.
+        font (int): Font size of the names.
+        title (str): Title of the plot.
+        highlighted_communities (list): Communities drawn larger, with a red outline.
+        clusters (dict): Optional subreddit -> cluster id, used to colour nodes by
+                         cluster with a categorical legend.
+        highlight_label (str): Legend label for highlighted communities.
 
     Returns:
-        None: Displays the graph.
-
+        fig: The figure.
     """
+    from matplotlib.lines import Line2D
 
-    plt.figure(figsize=(14, 10))
+    fig, ax = plt.subplots(figsize=(14, 10))
+    pos = nx.spring_layout(G, seed=seed)
+    nx.draw_networkx_edges(G, pos, alpha=0.3, width=0.5, ax=ax)
 
-    # Calculate node positions
-    pos = nx.spring_layout(G, weight="weight", seed=42)
-
-    # Draw edges
-    nx.draw_networkx_edges(
-        G, pos,
-        alpha=0.3,
-        width=0.5
-    )
-
-    # Define node colors
-    highlighted_communities = highlighted_communities or []
-
-    node_colors = [
-        "red" if node in highlighted_communities else "steelblue"
-        for node in G.nodes()
-    ]
-
-    # Draw nodes
-    nx.draw_networkx_nodes(
-        G, pos,
-        node_size=10,
-        node_color=node_colors
-    )
-
-    # Show names
+    highlighted = set(highlighted_communities or [])
+    nodes = list(G.nodes())
+    if clusters is not None:
+        colors = [cluster_style(int(clusters[n]))[0] if n in clusters else "lightgrey" for n in nodes]
+    else:
+        colors = ["steelblue"] * len(nodes)
+    sizes = [60 if n in highlighted else 20 for n in nodes]
+    edgecolors = ["red" if n in highlighted else "none" for n in nodes]
+    nx.draw_networkx_nodes(G, pos, nodelist=nodes, node_size=sizes, node_color=colors,
+                           edgecolors=edgecolors, linewidths=1.5, ax=ax)
     if shownames:
-        nx.draw_networkx_labels(G, pos, font_size=font)
+        nx.draw_networkx_labels(G, pos, font_size=font, ax=ax)
 
-    plt.title(title)
-    plt.axis("off")
-    plt.show()
+    handles = []
+    if clusters is not None:
+        present = sorted({int(clusters[n]) for n in nodes if n in clusters})
+        handles += [Line2D([], [], ls="", marker="o", color=cluster_style(c)[0], label=f"cluster {c}")
+                    for c in present]
+    if highlighted:
+        handles.append(Line2D([], [], ls="", marker="o", markerfacecolor="white",
+                              markeredgecolor="red", markeredgewidth=1.5, label=highlight_label))
+    if handles:
+        ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=8)
+
+    ax.set_title(title)
+    ax.axis("off")
+    fig.tight_layout()
+    return fig
+
 
 def find_negative_communities(df, threshold):
     """
@@ -774,3 +903,1508 @@ def find_negative_communities(df, threshold):
 
     # Return communities above the threshold
     return negative_ratio[negative_ratio > threshold].index.tolist()
+
+
+# --------------------------------------------------------------------------
+# Plots: link counts next to negative shares
+# --------------------------------------------------------------------------
+def plot_counts_and_share(frames: dict, events: dict | None = None, vline=None,
+                          xlabel: str | None = None, title: str | None = None,
+                          logy_counts: bool = True, figsize=(12, 6)):
+    """Two stacked panels sharing x: links per period (top) and negative share (bottom).
+
+    `frames` maps a label to a frame with 'links' and 'neg_share' columns indexed by
+    time (e.g. the output of `period_counts`, or `group_series`). A negative share
+    is only meaningful next to the number of links it is computed from.
+    """
+    fig, (ax_n, ax_s) = plt.subplots(2, 1, figsize=figsize, sharex=True,
+                                     gridspec_kw={"height_ratios": [1, 1.4]})
+    for label, f in frames.items():
+        ax_n.plot(f.index, f["links"], lw=1, label=label)
+        ax_s.plot(f.index, f["neg_share"], lw=1, label=label)
+    ax_n.set_ylabel("links per week")
+    if logy_counts:
+        ax_n.set_yscale("log")
+    ax_s.set_ylabel("share of links that are negative")
+    ax_n.legend(loc="best", fontsize=8)
+    if vline is not None:
+        for ax in (ax_n, ax_s):
+            ax.axvline(vline, color="black", lw=1.2)
+    if events:
+        add_events_to_plot(ax_n, events, show_key=False, number_lines=False)
+        add_events_to_plot(ax_s, events)
+    if xlabel:
+        ax_s.set_xlabel(xlabel)
+    if title:
+        ax_n.set_title(title)
+    fig.tight_layout()
+    return fig
+
+
+# --------------------------------------------------------------------------
+# Intervention design: exposed communities, matched controls, weekly panel
+# --------------------------------------------------------------------------
+def _relative_week(ts: pd.Series, ban_date) -> pd.Series:
+    """Whole weeks since `ban_date` (week 0 starts exactly at the ban, week -1 is the week before)."""
+    return ((ts - pd.Timestamp(ban_date)) // pd.Timedelta(weeks=1)).astype(int)
+
+
+def ban_partners(links: pd.DataFrame, banned, ban_date, min_links: int = 1) -> pd.Series:
+    """Subreddits that exchanged at least `min_links` links (either direction) with a
+    banned subreddit strictly before `ban_date`. Only pre-ban rows are read.
+
+    Returns partner -> number of links with the banned subreddit(s), sorted descending.
+    """
+    banned = {banned} if isinstance(banned, str) else set(banned)
+    pre = links[links["TIMESTAMP"] < pd.Timestamp(ban_date)]
+    src, tgt = pre["SOURCE_SUBREDDIT"], pre["TARGET_SUBREDDIT"]
+    partner = pd.concat([tgt[src.isin(banned)], src[tgt.isin(banned)]])
+    counts = partner[~partner.isin(banned)].value_counts()
+    return counts[counts >= min_links].rename("links_with_banned")
+
+
+def pre_period_profile(links: pd.DataFrame, ban_date, weeks: int = 12, exclude=()) -> pd.DataFrame:
+    """Activity of every subreddit (as a sender) in the `weeks` weeks before the ban.
+
+    Links to or from `exclude` (the banned subreddits) are dropped first, so the
+    profile describes the same links as the outcome. Columns: links sent, mean links
+    per week, weeks with at least one link sent, negative links and negative share.
+    """
+    T = pd.Timestamp(ban_date)
+    w = links[(links["TIMESTAMP"] >= T - pd.Timedelta(weeks=weeks)) & (links["TIMESTAMP"] < T)]
+    exclude = set(exclude)
+    w = w[~w["SOURCE_SUBREDDIT"].isin(exclude) & ~w["TARGET_SUBREDDIT"].isin(exclude)]
+    rel = _relative_week(w["TIMESTAMP"], T)
+    src = w["SOURCE_SUBREDDIT"]
+    prof = pd.DataFrame({
+        "links": src.value_counts(),
+        "active_weeks": rel.groupby(src).nunique(),
+        "neg": w["LINK_SENTIMENT"].eq(-1).groupby(src).sum(),
+    })
+    prof["links_per_week"] = prof["links"] / weeks
+    prof["neg_share"] = prof["neg"] / prof["links"]
+    prof.index.name = "subreddit"
+    return prof
+
+
+def assign_clusters(emb: pd.DataFrame, clustered_ref: pd.DataFrame) -> pd.Series:
+    """Assign every subreddit in `emb` to the nearest centroid (cosine) of a reference
+    clustering (output of `find_clusters`), so the themes found on the active
+    subreddits can be used for any subreddit that has an embedding.
+    """
+    Xref = normalize(_embedding_matrix(clustered_ref), norm="l2")
+    labels = clustered_ref["cluster"].to_numpy()
+    ids = np.unique(labels)
+    centroids = normalize(np.vstack([Xref[labels == c].mean(axis=0) for c in ids]), norm="l2")
+    X = normalize(_embedding_matrix(emb), norm="l2")
+    return pd.Series(ids[np.argmax(X @ centroids.T, axis=1)], index=emb[ID_COL].to_numpy(), name="cluster")
+
+
+def match_controls(profile: pd.DataFrame, treated, pool, n_per_treated: int = 3,
+                   cluster_of: pd.Series | dict | None = None, caliper: float | None = None):
+    """Nearest-neighbour matching on pre-ban activity and negativity.
+
+    Distance: Euclidean on standardised log(1 + links per week) and negative share.
+    For each treated subreddit the `n_per_treated` closest pool subreddits are taken
+    (with replacement across treated); with `cluster_of`, only pool subreddits in the
+    same cluster are eligible. `caliper` (in standard deviations) drops matches that
+    are too far. Returns (controls: list, matches: DataFrame of treated -> control).
+    """
+    feats = pd.DataFrame({"log_rate": np.log1p(profile["links_per_week"]), "neg_share": profile["neg_share"]})
+    feats = (feats - feats.mean()) / feats.std()
+    treated = [s for s in treated if s in feats.index]
+    pool = [s for s in pool if s in feats.index]
+    if cluster_of is not None:
+        cluster_of = pd.Series(cluster_of)
+    rows = []
+    for t in treated:
+        cand = pool
+        if cluster_of is not None:
+            if t not in cluster_of.index:
+                continue
+            cand = [p for p in pool if cluster_of.get(p) == cluster_of[t]]
+        if not cand:
+            continue
+        dist = np.sqrt(((feats.loc[cand] - feats.loc[t]) ** 2).sum(axis=1)).nsmallest(n_per_treated)
+        if caliper is not None:
+            dist = dist[dist <= caliper]
+        rows += [{"treated": t, "control": c, "distance": d} for c, d in dist.items()]
+    matches = pd.DataFrame(rows, columns=["treated", "control", "distance"])
+    return sorted(set(matches["control"])), matches
+
+
+def balance_table(profile: pd.DataFrame, groups: dict) -> pd.DataFrame:
+    """Pre-ban summary per group, to check that matching worked."""
+    rows = {}
+    for name, subs in groups.items():
+        p = profile.loc[profile.index.intersection(list(subs))]
+        rows[name] = {
+            "subreddits": len(p),
+            "median links/week": p["links_per_week"].median(),
+            "mean links/week": p["links_per_week"].mean(),
+            "mean active weeks": p["active_weeks"].mean(),
+            "mean neg share": p["neg_share"].mean(),
+            "pooled neg share": p["neg"].sum() / p["links"].sum(),
+        }
+    return pd.DataFrame(rows).T.round(3)
+
+
+def weekly_panel(links: pd.DataFrame, subs, ban_date, weeks_before: int = 12, weeks_after: int = 12,
+                 exclude=(), scope: str = "sent") -> pd.DataFrame:
+    """Subreddit x relative-week panel of links sent, negative links and negative share.
+
+    scope="sent":  every link sent by a subreddit in `subs`.
+    scope="among": only links whose source AND target are in `subs` (a closed network).
+    Links to or from `exclude` (the banned subreddits) are always removed, so a
+    banned subreddit disappearing is not counted as a change in behaviour.
+    Weeks without links are absent (their weight would be 0 anyway).
+    """
+    if scope not in {"sent", "among"}:
+        raise ValueError("scope must be 'sent' or 'among'")
+    T = pd.Timestamp(ban_date)
+    subs, exclude = set(subs), set(exclude)
+    w = links[(links["TIMESTAMP"] >= T - pd.Timedelta(weeks=weeks_before))
+              & (links["TIMESTAMP"] < T + pd.Timedelta(weeks=weeks_after))]
+    w = w[~w["SOURCE_SUBREDDIT"].isin(exclude) & ~w["TARGET_SUBREDDIT"].isin(exclude)]
+    w = w[w["SOURCE_SUBREDDIT"].isin(subs)]
+    if scope == "among":
+        w = w[w["TARGET_SUBREDDIT"].isin(subs)]
+    panel = (pd.DataFrame({"sub": w["SOURCE_SUBREDDIT"].to_numpy(),
+                           "rel_week": _relative_week(w["TIMESTAMP"], T).to_numpy(),
+                           "neg": w["LINK_SENTIMENT"].eq(-1).to_numpy()})
+               .groupby(["sub", "rel_week"])
+               .agg(links=("neg", "size"), neg=("neg", "sum"))
+               .reset_index())
+    panel["neg_share"] = panel["neg"] / panel["links"]
+    return panel
+
+
+def group_series(panel: pd.DataFrame, subs) -> pd.DataFrame:
+    """Pooled weekly links, negative links and negative share for a group of subreddits."""
+    g = panel[panel["sub"].isin(set(subs))].groupby("rel_week")[["links", "neg"]].sum()
+    g["neg_share"] = g["neg"] / g["links"]
+    return g
+
+
+def _fit_fe_wls(data: pd.DataFrame, terms: list[str]):
+    """WLS of neg_share on `terms` + subreddit and week fixed effects, weights = links,
+    standard errors clustered by subreddit."""
+    import statsmodels.formula.api as smf
+    formula = "neg_share ~ " + " + ".join(terms) + " + C(sub) + C(rel_week)"
+    groups = pd.factorize(data["sub"])[0]
+    return smf.wls(formula, data=data, weights=data["links"]).fit(
+        cov_type="cluster", cov_kwds={"groups": groups})
+
+
+def did_estimate(panel: pd.DataFrame, treated) -> dict:
+    """Difference-in-differences on a `weekly_panel` (rel_week >= 0 is post).
+
+    Model: neg_share = beta * treated x post + subreddit FE + week FE, weighted by
+    links, standard errors clustered by subreddit. beta is the change in the negative
+    share of treated subreddits relative to controls, in share units (0.01 = 1 point).
+    Also returns the raw pooled 2x2 difference for transparency.
+    """
+    d = panel.copy()
+    d["treated"] = d["sub"].isin(set(treated)).astype(int)
+    d["post"] = (d["rel_week"] >= 0).astype(int)
+    d["D"] = d["treated"] * d["post"]
+    res = _fit_fe_wls(d, ["D"])
+    lo, hi = res.conf_int().loc["D"]
+    pooled = d.groupby(["treated", "post"])[["neg", "links"]].sum()
+    share = pooled["neg"] / pooled["links"]
+    raw = (share.get((1, 1), np.nan) - share.get((1, 0), np.nan)) - (share.get((0, 1), np.nan) - share.get((0, 0), np.nan))
+    return {
+        "beta": res.params["D"], "se": res.bse["D"], "ci_low": lo, "ci_high": hi, "p": res.pvalues["D"],
+        "raw_2x2": raw,
+        "treated subs": d.loc[d["treated"] == 1, "sub"].nunique(),
+        "control subs": d.loc[d["treated"] == 0, "sub"].nunique(),
+        "sub-weeks": len(d), "links": int(d["links"].sum()),
+    }
+
+
+def event_study(panel: pd.DataFrame, treated, bin_weeks: int = 2, ref_bin: int = -1) -> pd.DataFrame:
+    """Treated-vs-control gap in negative share per bin of `bin_weeks` weeks around the ban,
+    relative to the bin just before the ban (`ref_bin`), with subreddit and week FE.
+    Flat pre-ban coefficients support the parallel-trends assumption of the DiD."""
+    d = panel.copy()
+    d["treated"] = d["sub"].isin(set(treated)).astype(int)
+    d["bin"] = d["rel_week"] // bin_weeks
+    terms, names = [], {}
+    for b in sorted(d["bin"].unique()):
+        if b == ref_bin:
+            continue
+        col = f"tb_{'m' if b < 0 else 'p'}{abs(b)}"
+        d[col] = d["treated"] * (d["bin"] == b).astype(int)
+        terms.append(col)
+        names[col] = b
+    res = _fit_fe_wls(d, terms)
+    ci = res.conf_int()
+    rows = [{"bin": names[c], "week_start": names[c] * bin_weeks, "coef": res.params[c],
+             "ci_low": ci.loc[c, 0], "ci_high": ci.loc[c, 1]} for c in terms]
+    rows.append({"bin": ref_bin, "week_start": ref_bin * bin_weeks, "coef": 0.0, "ci_low": 0.0, "ci_high": 0.0})
+    return pd.DataFrame(rows).sort_values("bin").reset_index(drop=True)
+
+
+def plot_event_study(es: pd.DataFrame, bin_weeks: int = 2, ax=None, title: str | None = None,
+                     label=None, offset: float = 0.0):
+    """Event-study coefficients with 95 % CIs; the vertical line is the ban."""
+    if ax is None:
+        _, ax = plt.subplots(figsize=(9, 4))
+    x = es["week_start"] + bin_weeks / 2 + offset
+    ax.errorbar(x, es["coef"], yerr=[es["coef"] - es["ci_low"], es["ci_high"] - es["coef"]],
+                fmt="o", capsize=3, label=label)
+    ax.axhline(0, color="grey", lw=1)
+    ax.axvline(0, color="black", lw=1.2)
+    ax.set_xlabel("weeks relative to the ban")
+    ax.set_ylabel("treated − control\nnegative share")
+    if title:
+        ax.set_title(title)
+    return ax
+
+
+def ban_design(links: pd.DataFrame, banned: str, ban_date, also_banned=(), min_links: int = 2,
+               min_active_weeks: int = 4, weeks: int = 12, n_per_treated: int = 3,
+               cluster_of: pd.Series | None = None, scope: str = "sent") -> dict:
+    """Build the full design for one ban, using only pre-ban data for eligibility.
+
+    exposed:  partners with >= `min_links` links with the banned subreddit before the ban,
+              and >= `min_active_weeks` weeks with a link sent in the `weeks` weeks before it.
+    pool:     subreddits with the same activity floor and NO link at all with any banned
+              subreddit before the ban.
+    controls: matched from the pool (`match_controls`), within the same cluster if
+              `cluster_of` is given.
+    scope:    "sent" (all links sent by each group) or "among" (links inside each group).
+    Returns a dict with the sets, the pre-ban profile, the matching and the panel.
+    """
+    T = pd.Timestamp(ban_date)
+    removed = {banned, *also_banned}
+    profile = pre_period_profile(links, T, weeks=weeks, exclude=removed)
+    active = set(profile.index[profile["active_weeks"] >= min_active_weeks]) - removed
+    any_contact = set(ban_partners(links, removed, T, min_links=1).index)
+    exposed = sorted(set(ban_partners(links, removed, T, min_links=min_links).index) & active)
+    pool = sorted(active - any_contact)
+    if cluster_of is not None:
+        exposed = [s for s in exposed if s in cluster_of.index]
+    controls, matches = match_controls(profile, exposed, pool, n_per_treated=n_per_treated,
+                                       cluster_of=cluster_of)
+    exposed = sorted(set(matches["treated"]))      # drop exposed with no eligible control
+    assert not set(exposed) & set(controls), "exposed and control sets overlap"
+    if scope == "among":
+        # one closed network per group: links among exposed, and links among controls
+        panel = pd.concat([
+            weekly_panel(links, exposed, T, weeks, weeks, exclude=removed, scope="among"),
+            weekly_panel(links, controls, T, weeks, weeks, exclude=removed, scope="among"),
+        ], ignore_index=True)
+    else:
+        panel = weekly_panel(links, set(exposed) | set(controls), T, weeks, weeks, exclude=removed)
+    assert not panel["sub"].isin(removed).any()
+    return {"banned": banned, "date": T, "removed": removed, "profile": profile, "exposed": exposed,
+            "controls": controls, "pool": pool, "matches": matches, "panel": panel, "scope": scope}
+
+
+def placebo_did(links: pd.DataFrame, design: dict, shift_weeks: int = 6) -> dict:
+    """DiD with a fake ban `shift_weeks` weeks before the real one, on pre-ban data only."""
+    fake = design["date"] - pd.Timedelta(weeks=shift_weeks)
+    subs = set(design["exposed"]) | set(design["controls"])
+    panel = weekly_panel(links, subs, fake, shift_weeks, shift_weeks, exclude=design["removed"])
+    assert panel["rel_week"].max() < shift_weeks
+    return did_estimate(panel, design["exposed"])
+
+
+# --------------------------------------------------------------------------
+# Cluster validation and within/between-cluster negativity
+# --------------------------------------------------------------------------
+def cluster_stability(emb: pd.DataFrame, ks=(8, 10, 12), seeds=range(10)) -> pd.DataFrame:
+    """For each k: mean pairwise adjusted Rand index between K-means runs with different
+    seeds (1 = identical partitions) and the cosine silhouette score of the first run."""
+    from itertools import combinations
+    from sklearn.metrics import adjusted_rand_score, silhouette_score
+    X = normalize(_embedding_matrix(emb), norm="l2")
+    rows = []
+    for k in ks:
+        labels = [KMeans(n_clusters=k, random_state=s, n_init=10).fit_predict(X) for s in seeds]
+        aris = [adjusted_rand_score(a, b) for a, b in combinations(labels, 2)]
+        rows.append({"k": k, "mean ARI between seeds": np.mean(aris), "min ARI": np.min(aris),
+                     "silhouette (cosine)": silhouette_score(X, labels[0], metric="cosine")})
+    return pd.DataFrame(rows).set_index("k").round(3)
+
+
+def cluster_bootstrap_jaccard(clustered: pd.DataFrame, n_boot: int = 50, frac: float = 0.8,
+                              seed: int = 0) -> pd.Series:
+    """Per-cluster stability (the idea behind Hennig's clusterboot): recluster random
+    subsamples with the same k, and for each reference cluster record the best Jaccard
+    overlap with a subsample cluster. A mean >= 0.75 is usually read as stable and
+    <= 0.5 as a cluster that dissolves."""
+    rng = np.random.default_rng(seed)
+    X = normalize(_embedding_matrix(clustered), norm="l2")
+    ref = clustered["cluster"].to_numpy()
+    ids = np.unique(ref)
+    scores = {c: [] for c in ids}
+    for b in range(n_boot):
+        idx = rng.choice(len(X), size=int(frac * len(X)), replace=False)
+        lab = KMeans(n_clusters=len(ids), random_state=b, n_init=10).fit_predict(X[idx])
+        r = ref[idx]
+        for c in ids:
+            a = r == c
+            if not a.any():
+                continue
+            scores[c].append(max((a & (lab == j)).sum() / (a | (lab == j)).sum() for j in range(len(ids))))
+    return pd.Series({c: np.mean(v) for c, v in scores.items()}, name="mean bootstrap Jaccard").round(3)
+
+
+def within_between_shares(links: pd.DataFrame, cluster_of, ban_date, subs=None,
+                          weeks: int = 12, exclude=()) -> pd.DataFrame:
+    """Observed hyperlinks classified as within-cluster (source and target in the same
+    cluster) or between-cluster, per relative week. Links whose source or target has
+    no cluster are dropped. Optionally restricted to links sent by `subs`."""
+    T = pd.Timestamp(ban_date)
+    cluster_of = pd.Series(cluster_of)
+    w = links[(links["TIMESTAMP"] >= T - pd.Timedelta(weeks=weeks)) & (links["TIMESTAMP"] < T + pd.Timedelta(weeks=weeks))]
+    exclude = set(exclude)
+    w = w[~w["SOURCE_SUBREDDIT"].isin(exclude) & ~w["TARGET_SUBREDDIT"].isin(exclude)]
+    if subs is not None:
+        w = w[w["SOURCE_SUBREDDIT"].isin(set(subs))]
+    cs, ct = w["SOURCE_SUBREDDIT"].map(cluster_of), w["TARGET_SUBREDDIT"].map(cluster_of)
+    keep = (cs.notna() & ct.notna()).to_numpy()
+    out = (pd.DataFrame({"kind": np.where(cs[keep].to_numpy() == ct[keep].to_numpy(), "within", "between"),
+                         "rel_week": _relative_week(w["TIMESTAMP"][keep], T).to_numpy(),
+                         "neg": w["LINK_SENTIMENT"][keep].eq(-1).to_numpy()})
+             .groupby(["kind", "rel_week"]).agg(links=("neg", "size"), neg=("neg", "sum")))
+    out["neg_share"] = out["neg"] / out["links"]
+    return out
+
+def sensitivity_grid(links: pd.DataFrame, banned: str, ban_date, also_banned=(), min_links=(1, 2, 5),
+                     floors=(2, 4, 8), cluster_options: dict | None = None, scope: str = "sent") -> pd.DataFrame:
+    """DiD estimate for every combination of eligibility threshold, activity floor and
+    control-matching option (`cluster_options` maps a label to a cluster_of Series or None)."""
+    cluster_options = cluster_options or {"any cluster": None}
+    rows = []
+    for m in min_links:
+        for floor in floors:
+            for label, cl in cluster_options.items():
+                d = ban_design(links, banned, ban_date, also_banned, min_links=m,
+                               min_active_weeks=floor, cluster_of=cl, scope=scope)
+                r = did_estimate(d["panel"], d["exposed"])
+                rows.append({"min links with banned": m, "min active pre-weeks": floor, "controls": label,
+                             **{k: r[k] for k in ["treated subs", "control subs", "beta", "ci_low", "ci_high", "p"]}})
+    return pd.DataFrame(rows).set_index(["min links with banned", "min active pre-weeks", "controls"])
+
+
+def prepost_table(weekly: pd.DataFrame, by=()) -> pd.DataFrame:
+    """Pool a weekly table (with 'rel_week', 'links', 'neg' in index or columns) into
+    before (rel_week < 0) and after the ban, optionally split by the columns in `by`."""
+    w = weekly.reset_index()
+    w["period"] = np.where(w["rel_week"] < 0, "before", "after")
+    g = w.groupby([*by, "period"])[["links", "neg"]].sum()
+    g["neg_share"] = g["neg"] / g["links"]
+    return g.unstack("period").reindex(columns=["before", "after"], level=1)
+
+
+# ==========================================================================
+# Reframe: triggers, reactors, feuds
+# --------------------------------------------------------------------------
+# A negative link S -> T is read as "S reacts negatively to something T did":
+# the negativity is expressed by the source; the target is what provoked it.
+# ==========================================================================
+
+# --------------------------------------------------------------------------
+# Step 0: loading, text features and alternative negativity labels
+# --------------------------------------------------------------------------
+DEFAULT_PROPERTIES = ("vader_neg", "vader_compound", "LIWC_Anger", "LIWC_Swear", "LIWC_Negemo")
+
+
+def load_links(data_dir) -> pd.DataFrame:
+    """Read the body and title hyperlink files, stack them (`fuse_og_datasets`, which adds
+    HYPERLINK_LOCATION) and add DAY and WEEK columns (start of the day / ISO week)."""
+    data_dir = Path(data_dir)
+
+    def read(name):
+        return pd.read_csv(data_dir / name, sep="\t", parse_dates=["TIMESTAMP"])
+
+    links = fuse_og_datasets(read("soc-redditHyperlinks-body.tsv"), read("soc-redditHyperlinks-title.tsv"))
+    links["DAY"] = links["TIMESTAMP"].dt.floor("D")
+    links["WEEK"] = links["TIMESTAMP"].dt.to_period("W").dt.start_time
+    return links
+
+
+def parse_properties(links: pd.DataFrame, names=DEFAULT_PROPERTIES, chunk: int = 200_000) -> pd.DataFrame:
+    """Extract selected text features from the PROPERTIES column (86 comma-separated floats,
+    named by PROPERTY_NAMES). The strings are parsed by pandas' C reader in chunks and only
+    the requested columns are kept, so the full 86-column table is never built.
+    Returns a float32 frame aligned with `links.index`."""
+    names = list(names)
+    unknown = [n for n in names if n not in PROPERTY_NAMES]
+    if unknown:
+        raise ValueError(f"unknown property names: {unknown}")
+    idx = [PROPERTY_NAMES.index(n) for n in names]
+    col = links["PROPERTIES"].astype(str)
+    parts = []
+    for start in range(0, len(col), chunk):
+        text = "\n".join(col.iloc[start:start + chunk])
+        parts.append(pd.read_csv(io.StringIO(text), header=None, usecols=idx, dtype=np.float32))
+    out = pd.concat(parts, ignore_index=True).rename(columns=dict(zip(idx, names)))[names]
+    if len(out) != len(links):
+        raise ValueError(f"parsed {len(out)} rows for {len(links)} links")
+    out.index = links.index
+    return out
+
+
+def alt_negative_flags(props: pd.DataFrame, vader_thr: float = -0.05) -> pd.DataFrame:
+    """Alternative 'negative link' labels from lexicon features of the source post:
+    vader (compound <= -0.05, the usual VADER cut-off), anger (any LIWC anger word),
+    swear (any LIWC swear word) and negemo (any LIWC negative-emotion word, if parsed)."""
+    flags = {"vader": props["vader_compound"] <= vader_thr,
+             "anger": props["LIWC_Anger"] > 0,
+             "swear": props["LIWC_Swear"] > 0}
+    if "LIWC_Negemo" in props:
+        flags["negemo"] = props["LIWC_Negemo"] > 0
+    return pd.DataFrame(flags, index=props.index)
+
+
+def label_validation(links: pd.DataFrame, props: pd.DataFrame) -> pd.DataFrame:
+    """Does the classifier label (LINK_SENTIMENT) agree with the lexicon features?
+    Per feature: mean for negative (-1) and non-negative (+1) links, share of links with a
+    value > 0, and the ROC-AUC of the feature as a score for the -1 label
+    (0.5 = no signal; < 0.5 = values are lower in -1 links)."""
+    from sklearn.metrics import roc_auc_score
+    y = links["LINK_SENTIMENT"].reindex(props.index).eq(-1).to_numpy()
+    rows = {}
+    for c in props.columns:
+        x = props[c].to_numpy(dtype=float)
+        rows[c] = {"mean, negative links": x[y].mean(), "mean, non-negative links": x[~y].mean(),
+                   "share > 0, negative": (x[y] > 0).mean(), "share > 0, non-negative": (x[~y] > 0).mean(),
+                   "AUC for the -1 label": roc_auc_score(y, x)}
+    return pd.DataFrame(rows).T.round(3)
+
+
+# --------------------------------------------------------------------------
+# Step 1a: out- and in-negativity per subreddit (rates, smoothed, tested)
+# --------------------------------------------------------------------------
+def beta_prior_mom(k, n, min_n: int = 20) -> tuple[float, float]:
+    """Method-of-moments Beta(alpha, beta) prior for the shares k/n, fitted on units with
+    n >= `min_n` (small units would inflate the variance with binomial noise)."""
+    k, n = np.asarray(k, float), np.asarray(n, float)
+    keep = n >= min_n
+    p = k[keep] / n[keep]
+    m, v = p.mean(), p.var()
+    common = m * (1 - m) / v - 1 if v > 0 else np.inf
+    if not np.isfinite(common) or common <= 0:
+        common = 1.0 / max(m * (1 - m), 1e-9)       # fallback: weak prior around the mean
+    return m * common, (1 - m) * common
+
+
+def smoothed_share(k, n, alpha: float, beta: float):
+    """Posterior mean (k + alpha) / (n + alpha + beta): pulled to the prior mean when n is small."""
+    return (np.asarray(k, float) + alpha) / (np.asarray(n, float) + alpha + beta)
+
+
+def _bh(p) -> np.ndarray:
+    """Benjamini-Hochberg q-values."""
+    p = np.asarray(p, float)
+    n = len(p)
+    if n == 0:
+        return p
+    order = np.argsort(p)
+    ranked = p[order] * n / np.arange(1, n + 1)
+    q = np.minimum.accumulate(ranked[::-1])[::-1]
+    out = np.empty(n)
+    out[order] = np.minimum(q, 1.0)
+    return out
+
+
+def negativity_profile(links: pd.DataFrame, neg: pd.Series | None = None, min_n_prior: int = 20) -> pd.DataFrame:
+    """`subreddit_table` plus, for each direction d in {out, in}:
+    - neg_{d}_share_smooth: Beta-smoothed negative share (%), prior fitted on subreddits with
+      >= `min_n_prior` links in that direction (see README, "Measuring negativity");
+    - p_{d}: one-sided binomial p-value of 'share above the global negative rate'.
+    Also neg_out_per_activity = neg_out / (out + in). The global rate and the priors are
+    stored in `.attrs`. Multiple-testing correction is done in `assign_roles`."""
+    from scipy import stats
+    t = subreddit_table(links, neg)
+    p0 = t["neg_out"].sum() / t["out"].sum()
+    t.attrs["global_rate"] = p0
+    for d in ("out", "in"):
+        k, n = t[f"neg_{d}"].to_numpy(), t[d].to_numpy()
+        a, b = beta_prior_mom(k, n, min_n_prior)
+        t.attrs[f"prior_{d}"] = (a, b)
+        t[f"neg_{d}_share_smooth"] = 100 * smoothed_share(k, n, a, b)
+        p = np.full(len(t), np.nan)
+        has = n > 0
+        p[has] = stats.binom.sf(k[has] - 1, n[has], p0)
+        t[f"p_{d}"] = p
+    t["neg_out_per_activity"] = t["neg_out"] / t["total"]
+    return t
+
+
+# --------------------------------------------------------------------------
+# Step 1b: concentration (Gini, Lorenz, top-x % shares)
+# --------------------------------------------------------------------------
+def gini(x) -> float:
+    """Gini coefficient of non-negative values (0 = equal, (n-1)/n = one unit holds everything)."""
+    x = np.sort(np.asarray(x, float))
+    n, s = len(x), x.sum()
+    if n == 0 or s == 0:
+        return np.nan
+    return float(2 * np.sum(np.arange(1, n + 1) * x) / (n * s) - (n + 1) / n)
+
+
+def lorenz_curve(x) -> tuple[np.ndarray, np.ndarray]:
+    """Lorenz curve: cumulative share of units (smallest first) vs cumulative share of the total."""
+    x = np.sort(np.asarray(x, float))
+    return np.linspace(0, 1, len(x) + 1), np.concatenate([[0], np.cumsum(x) / x.sum()])
+
+
+def top_share(x, frac: float) -> float:
+    """Share of the total held by the top `frac` of units (at least one unit)."""
+    x = np.sort(np.asarray(x, float))[::-1]
+    k = max(1, int(np.ceil(frac * len(x))))
+    return float(x[:k].sum() / x.sum())
+
+
+def concentration_table(profile: pd.DataFrame, cols=("neg_out", "out", "neg_in", "in")) -> pd.DataFrame:
+    """Concentration of each count over subreddits. The population for neg_out and out is every
+    subreddit that sent >= 1 link (for neg_in and in: received >= 1 link), so negative and all
+    links are compared on the same population."""
+    rows = {}
+    for c in cols:
+        base = _base_column(c)
+        x = profile.loc[profile[base] > 0, c]
+        xs = np.sort(x.to_numpy(float))[::-1]
+        rows[c] = {"population": f"{base} >= 1", "subreddits": len(x), "total": int(x.sum()),
+                   "subreddits with >= 1": int((x > 0).sum()), "gini": round(gini(x), 3),
+                   "top 0.1 % share": round(top_share(x, 0.001), 3), "top 1 % share": round(top_share(x, 0.01), 3),
+                   "top 10 % share": round(top_share(x, 0.10), 3),
+                   "subreddits holding 50 %": int(np.searchsorted(np.cumsum(xs) / xs.sum(), 0.5) + 1)}
+    return pd.DataFrame(rows).T
+
+
+def plot_lorenz(profile: pd.DataFrame, panels: dict | None = None, figsize=(11, 4)):
+    """Concentration curves: share of links held by the top x % of subreddits (x on a log
+    scale, so the top 1 % is readable). One panel per direction, negative vs all links."""
+    panels = panels or {"links sent": ("out", "neg_out"), "links received": ("in", "neg_in")}
+    fig, axes = plt.subplots(1, len(panels), figsize=figsize, sharey=True)
+    axes = np.atleast_1d(axes)
+    for ax, (title, (base, negc)) in zip(axes, panels.items()):
+        pop = profile[profile[base] > 0]
+        for c, label, color in [(base, "all links", SERIES_COLORS["blue"]), (negc, "negative links", SERIES_COLORS["orange"])]:
+            xs = np.sort(pop[c].to_numpy(float))[::-1]
+            frac = np.arange(1, len(xs) + 1) / len(xs)
+            ax.plot(frac, np.cumsum(xs) / xs.sum(), color=color, lw=2, label=f"{label} (Gini {gini(xs):.2f})")
+        ax.axvline(0.01, color="black", ls=":", lw=1)
+        ax.text(0.0105, 0.03, "top 1 %", fontsize=8)
+        ax.set_xscale("log")
+        ax.set_xlim(1 / len(pop), 1)
+        ax.set_ylim(0, 1.01)
+        ax.set_xlabel("top share of subreddits (log scale)")
+        ax.set_title(title)
+        ax.legend(loc="upper left", fontsize=8)
+        ax.grid(alpha=0.3)
+    axes[0].set_ylabel("cumulative share of links")
+    fig.tight_layout()
+    return fig
+
+
+# --------------------------------------------------------------------------
+# Step 1c: roles (reactors, triggers, both)
+# --------------------------------------------------------------------------
+# Colours: the first three slots of the validated categorical palette (blue, orange, aqua),
+# which stay distinguishable for colour-blind readers on scatter plots, plus a recessive grey.
+SERIES_COLORS = {"blue": "#2a78d6", "orange": "#eb6834", "aqua": "#1baf7a", "grey": "#9a9a94"}
+ROLE_COLORS = {"reactor": SERIES_COLORS["orange"], "trigger": SERIES_COLORS["blue"],
+               "both": SERIES_COLORS["aqua"], "neither": "#c8c8c2"}
+
+
+def assign_roles(profile: pd.DataFrame, min_links: int = 50, q: float = 0.05, min_ratio: float = 1.5) -> pd.DataFrame:
+    """Label subreddits by where their negativity sits:
+    - reactor: sends a share of negative links significantly above the global rate;
+    - trigger: receives a share of negative links significantly above the global rate;
+    - both:    meets both conditions; neither: has >= `min_links` in some direction but no flag;
+    - too few links: fewer than `min_links` links in both directions.
+    'Significantly above' = BH q-value < `q` among subreddits with >= `min_links` links in that
+    direction AND a smoothed share >= `min_ratio` x the global rate (so that a tiny excess
+    is not flagged just because a subreddit is huge)."""
+    t = profile.copy()
+    p0 = 100 * t.attrs["global_rate"]
+    flag = {}
+    for d in ("out", "in"):
+        elig = (t[d] >= min_links).to_numpy()
+        qv = np.full(len(t), np.nan)
+        qv[elig] = _bh(t.loc[elig, f"p_{d}"])
+        t[f"q_{d}"] = qv
+        flag[d] = elig & (qv < q) & (t[f"neg_{d}_share_smooth"].to_numpy() >= min_ratio * p0)
+        t[f"eligible_{d}"] = elig
+    any_elig = t["eligible_out"] | t["eligible_in"]
+    t["role"] = np.select([flag["out"] & flag["in"], flag["out"], flag["in"], any_elig],
+                          ["both", "reactor", "trigger", "neither"], "too few links")
+    return t
+
+
+def plot_roles(roles: pd.DataFrame, n_labels: int = 8, figsize=(9, 7)):
+    """Smoothed negative share sent (x) vs received (y) for subreddits with a role other than
+    'too few links'. Point size grows with log activity; dashed lines are the global rate."""
+    t = roles[roles["role"] != "too few links"]
+    p0 = 100 * roles.attrs["global_rate"]
+    fig, ax = plt.subplots(figsize=figsize)
+    for role in ["neither", "trigger", "reactor", "both"]:
+        r = t[t["role"] == role]
+        ax.scatter(r["neg_out_share_smooth"], r["neg_in_share_smooth"], s=4 + 6 * np.log1p(r["total"]),
+                   color=ROLE_COLORS[role], alpha=0.35 if role == "neither" else 0.75,
+                   edgecolors="none", label=f"{role} ({len(r)})")
+    label = pd.concat([
+        t[t["role"].isin(["reactor", "both"])].nlargest(n_labels, "neg_out"),
+        t[t["role"].isin(["trigger", "both"])].nlargest(n_labels, "neg_in"),
+    ])
+    for name, row in label[~label.index.duplicated()].iterrows():
+        ax.annotate(name, (row["neg_out_share_smooth"], row["neg_in_share_smooth"]), fontsize=7,
+                    xytext=(3, 3), textcoords="offset points")
+    ax.axvline(p0, color="black", ls="--", lw=1)
+    ax.axhline(p0, color="black", ls="--", lw=1)
+    ax.set_xlabel("negative share of links SENT (%, smoothed)  ->  reacts")
+    ax.set_ylabel("negative share of links RECEIVED (%, smoothed)  ->  triggers")
+    ax.legend(title="role", fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    return fig
+
+
+# --------------------------------------------------------------------------
+# Step 1d: pairs, feuds and reciprocity of negativity
+# --------------------------------------------------------------------------
+def pair_table(links: pd.DataFrame, neg: pd.Series | None = None) -> pd.DataFrame:
+    """One row per directed pair (source, target): number of links and negative links."""
+    neg = links["LINK_SENTIMENT"].eq(-1) if neg is None else neg.reindex(links.index).fillna(False).astype(bool)
+    d = pd.DataFrame({"source": links["SOURCE_SUBREDDIT"].to_numpy(), "target": links["TARGET_SUBREDDIT"].to_numpy(),
+                      "neg": neg.to_numpy()})
+    out = d.groupby(["source", "target"], observed=True).agg(links=("neg", "size"), neg=("neg", "sum"))
+    out["neg"] = out["neg"].astype(int)
+    return out
+
+
+def feud_pairs(pairs: pd.DataFrame, min_neg: int = 3) -> pd.DataFrame:
+    """Unordered pairs {A, B} with >= `min_neg` negative links in BOTH directions, ranked by the
+    smaller of the two negative counts (a one-sided attack cannot rank high)."""
+    rev = pairs[["links", "neg"]].copy()
+    rev.index = rev.index.swaplevel()
+    rev.index.names = pairs.index.names
+    both = pairs[["links", "neg"]].join(rev, rsuffix="_back", how="inner")
+    a, b = both.index.get_level_values(0), both.index.get_level_values(1)
+    both = both[np.asarray(a.astype(str) < b.astype(str))]
+    both = both[(both["neg"] >= min_neg) & (both["neg_back"] >= min_neg)]
+    out = pd.DataFrame({
+        "neg A->B": both["neg"], "links A->B": both["links"], "neg share A->B (%)": 100 * both["neg"] / both["links"],
+        "neg B->A": both["neg_back"], "links B->A": both["links_back"],
+        "neg share B->A (%)": 100 * both["neg_back"] / both["links_back"],
+    })
+    out["min neg"] = np.minimum(out["neg A->B"], out["neg B->A"])
+    out.index.names = ["A", "B"]
+    return out.sort_values(["min neg", "neg A->B"], ascending=False).round(1)
+
+
+def negative_reciprocity(pairs: pd.DataFrame, n_iter: int = 200, seed: int = 0) -> pd.Series:
+    """Is negativity returned? Among directed pairs A->B with >= 1 negative link, the share where
+    B->A also has >= 1 negative link, compared with
+    (a) the same share among pairs A->B whose links are all non-negative, and
+    (b) a null that shuffles the targets of the negative edges (keeps every subreddit's number
+        of negative out- and in-edges; self-loops and duplicate edges are dropped).
+    """
+    rng = np.random.default_rng(seed)
+    src = pairs.index.get_level_values(0).astype(str).to_numpy()
+    tgt = pairs.index.get_level_values(1).astype(str).to_numpy()
+    codes, uniques = pd.factorize(np.concatenate([src, tgt]))
+    s, t = codes[:len(src)].astype(np.int64), codes[len(src):].astype(np.int64)
+    N = np.int64(len(uniques))
+    is_neg = (pairs["neg"] > 0).to_numpy()
+
+    neg_codes = np.unique(s[is_neg] * N + t[is_neg])
+    observed = np.isin(t[is_neg] * N + s[is_neg], neg_codes).mean()
+    pos_only = np.isin(t[~is_neg] * N + s[~is_neg], neg_codes).mean()
+
+    ns, nt = s[is_neg], t[is_neg]
+    null = np.empty(n_iter)
+    for i in range(n_iter):
+        pt = rng.permutation(nt)
+        ok = ns != pt
+        c = np.unique(ns[ok] * N + pt[ok])
+        null[i] = np.isin((c % N) * N + c // N, c).mean()
+    return pd.Series({
+        "negative directed pairs": int(is_neg.sum()),
+        "P(B->A negative | A->B negative)": observed,
+        "P(B->A negative | A->B only non-negative)": pos_only,
+        "null mean (shuffled targets)": null.mean(),
+        "null sd": null.std(ddof=1),
+        "z vs null": (observed - null.mean()) / null.std(ddof=1),
+        "empirical p vs null": (1 + (null >= observed).sum()) / (n_iter + 1),
+    })
+
+
+# --------------------------------------------------------------------------
+# Step 1e: embedding distance between source and target
+# --------------------------------------------------------------------------
+def pair_cosine_distance(pairs: pd.DataFrame, emb: pd.DataFrame, chunk: int = 200_000) -> pd.Series:
+    """Cosine distance (1 - cosine similarity) between the embeddings of the source and the
+    target of each directed pair (index of `pair_table`). NaN when either has no embedding.
+    Computed on distinct pairs, in float32 and in chunks, to keep memory low."""
+    X = normalize(_embedding_matrix(emb), norm="l2").astype(np.float32)
+    row = pd.Series(np.arange(len(emb)), index=emb[ID_COL].to_numpy())
+    row = row[~row.index.duplicated()]
+    si = row.reindex(pairs.index.get_level_values(0).astype(str)).to_numpy()
+    ti = row.reindex(pairs.index.get_level_values(1).astype(str)).to_numpy()
+    ok = ~(np.isnan(si) | np.isnan(ti))
+    si, ti = si[ok].astype(np.int64), ti[ok].astype(np.int64)
+    d = np.empty(len(si), dtype=np.float32)
+    for start in range(0, len(si), chunk):
+        sl = slice(start, start + chunk)
+        d[sl] = 1 - np.einsum("ij,ij->i", X[si[sl]], X[ti[sl]])
+    out = np.full(len(pairs), np.nan, dtype=np.float32)
+    out[ok] = d
+    return pd.Series(out, index=pairs.index, name="distance")
+
+
+def _weighted_median(x, w) -> float:
+    order = np.argsort(x)
+    x, cw = np.asarray(x)[order], np.cumsum(np.asarray(w, float)[order])
+    return float(x[np.searchsorted(cw, cw[-1] / 2)])
+
+
+def _cluster_boot_diff(dist, w_a, w_b, cluster, n_boot: int = 1000, seed: int = 0):
+    """Bootstrap CI of (weighted mean of dist with weights w_a) - (same with w_b), resampling
+    clusters (source subreddits) with replacement, because links of one source are not independent."""
+    rng = np.random.default_rng(seed)
+    codes, uniq = pd.factorize(cluster)
+    k = len(uniq)
+    sums = np.vstack([np.bincount(codes, weights=v, minlength=k)
+                      for v in (dist * w_a, w_a, dist * w_b, w_b)])
+    diffs = np.empty(n_boot)
+    for i in range(n_boot):
+        c = np.bincount(rng.integers(0, k, k), minlength=k)
+        sa, na, sb, nb = sums @ c
+        diffs[i] = sa / na - sb / nb
+    return np.percentile(diffs, [2.5, 97.5])
+
+
+def distance_by_sign(pairs: pd.DataFrame, n_boot: int = 1000, seed: int = 0) -> pd.DataFrame:
+    """Compare source-target embedding distance of negative and non-negative links.
+    `pairs` is a `pair_table` with a 'distance' column; pairs without a distance are dropped.
+    unit = 'link': every link counts (a pair weighs as many links as it has of that sign);
+    unit = 'pair': distinct pairs, negative = >= 1 negative link, non-negative = none.
+    The difference of means has a 95 % CI from a bootstrap over source subreddits;
+    the Mann-Whitney p-value treats units as independent and is only indicative."""
+    from scipy import stats
+    p = pairs.dropna(subset=["distance"])
+    dist = p["distance"].to_numpy(float)
+    src = p.index.get_level_values(0).to_numpy()
+    neg_n = p["neg"].to_numpy(float)
+    pos_n = (p["links"] - p["neg"]).to_numpy(float)
+    weights = {"link": (neg_n, pos_n), "pair": ((neg_n > 0).astype(float), (neg_n == 0).astype(float))}
+    rows = []
+    for unit, (wn, wp) in weights.items():
+        lo, hi = _cluster_boot_diff(dist, wn, wp, src, n_boot, seed)
+        xn = np.repeat(dist, wn.astype(int))
+        xp = np.repeat(dist, wp.astype(int))
+        rows.append({"unit": unit, "n negative": len(xn), "n non-negative": len(xp),
+                     "median, negative": _weighted_median(dist, wn), "median, non-negative": _weighted_median(dist, wp),
+                     "mean, negative": xn.mean(), "mean, non-negative": xp.mean(),
+                     "mean difference": xn.mean() - xp.mean(), "CI low (source bootstrap)": lo,
+                     "CI high (source bootstrap)": hi,
+                     "Mann-Whitney p": stats.mannwhitneyu(xn, xp).pvalue})
+    return pd.DataFrame(rows).set_index("unit")
+
+
+def within_source_distance_gap(pairs: pd.DataFrame, min_each: int = 5) -> pd.DataFrame:
+    """For each source with >= `min_each` negative and >= `min_each` non-negative links (with a
+    known distance): mean distance of its negative links minus that of its non-negative links.
+    This holds the source fixed, so it is not driven by which subreddits tend to be negative."""
+    p = pairs.dropna(subset=["distance"]).copy()
+    p["pos"] = p["links"] - p["neg"]
+    p["d_neg"] = p["distance"] * p["neg"]
+    p["d_pos"] = p["distance"] * p["pos"]
+    g = p.groupby(level=0, observed=True)[["neg", "pos", "d_neg", "d_pos"]].sum()
+    g = g[(g["neg"] >= min_each) & (g["pos"] >= min_each)]
+    out = pd.DataFrame({"neg links": g["neg"], "non-neg links": g["pos"],
+                        "mean dist, negative": g["d_neg"] / g["neg"], "mean dist, non-negative": g["d_pos"] / g["pos"]})
+    out["gap"] = out["mean dist, negative"] - out["mean dist, non-negative"]
+    return out
+
+
+def summarize_gap(gaps: pd.DataFrame) -> pd.Series:
+    """Summary of `within_source_distance_gap`, with a Wilcoxon signed-rank test (median gap = 0)."""
+    from scipy import stats
+    g = gaps["gap"]
+    return pd.Series({"sources": len(g), "median gap": g.median(), "mean gap": g.mean(),
+                      "share of sources with gap > 0": (g > 0).mean(),
+                      "Wilcoxon p": stats.wilcoxon(g).pvalue})
+
+
+def random_pair_baseline(emb: pd.DataFrame, links: pd.DataFrame, n: int = 200_000, mode: str = "activity",
+                         seed: int = 0) -> np.ndarray:
+    """Cosine distances of random (source, target) pairs: the distance expected if links
+    ignored who is similar to whom.
+    mode="activity": the source is the source of a random link and the target the target of
+    another random link, so busy subreddits are drawn as often as they link (the fair
+    reference for link-level distances).
+    mode="uniform": both ends drawn uniformly from the subreddits in `links` (dominated by
+    the many tiny subreddits). Pairs without embeddings or with source == target are dropped."""
+    if mode not in {"activity", "uniform"}:
+        raise ValueError("mode must be 'activity' or 'uniform'")
+    rng = np.random.default_rng(seed)
+    if mode == "activity":
+        s = links["SOURCE_SUBREDDIT"].to_numpy()[rng.integers(0, len(links), n)]
+        t = links["TARGET_SUBREDDIT"].to_numpy()[rng.integers(0, len(links), n)]
+    else:
+        subs = pd.unique(pd.concat([links["SOURCE_SUBREDDIT"], links["TARGET_SUBREDDIT"]]).astype(str))
+        s, t = subs[rng.integers(0, len(subs), n)], subs[rng.integers(0, len(subs), n)]
+    fake = pd.DataFrame({"links": 1, "neg": 0}, index=pd.MultiIndex.from_arrays([s, t]))
+    d = pair_cosine_distance(fake, emb).to_numpy()
+    return d[~np.isnan(d) & (s != t)]
+
+
+def compare_measures(links: pd.DataFrame, flags: pd.DataFrame, base_roles: pd.DataFrame,
+                     min_links: int = 50, **role_kw) -> pd.DataFrame:
+    """Robustness of the landscape to the negativity measure. For each alternative flag
+    (column of `flags`): its global rate, the Spearman correlation of the smoothed out- and
+    in-shares with those of the label-based profile (subreddits with >= `min_links` links in
+    that direction), and how much of the label-based reactor / trigger sets it recovers.
+    Roles are re-assigned with each measure's own global rate (`assign_roles`)."""
+    from scipy import stats
+    rows = {}
+    for name in flags.columns:
+        r = assign_roles(negativity_profile(links, neg=flags[name]), min_links=min_links, **role_kw)
+        row = {"global rate": r.attrs["global_rate"]}
+        for d in ("out", "in"):
+            keep = base_roles.index[base_roles[d] >= min_links]
+            row[f"spearman, {d}-share"] = stats.spearmanr(base_roles.loc[keep, f"neg_{d}_share_smooth"],
+                                                          r.loc[keep, f"neg_{d}_share_smooth"]).statistic
+        for role, members in [("reactor", ("reactor", "both")), ("trigger", ("trigger", "both"))]:
+            a = set(base_roles.index[base_roles["role"].isin(members)])
+            b = set(r.index[r["role"].isin(members)])
+            row[f"{role}s (label) also flagged"] = len(a & b) / len(a) if a else np.nan
+            row[f"{role}s flagged by this measure"] = len(b)
+        rows[name] = row
+    return pd.DataFrame(rows).T
+
+
+def plot_distance_by_sign(pairs: pd.DataFrame, baseline: np.ndarray | None = None, bins: int = 60, figsize=(9, 4)):
+    """Distribution of source-target embedding distance for negative and non-negative links
+    (link-weighted), with the random-pair baseline if given."""
+    p = pairs.dropna(subset=["distance"])
+    dist = p["distance"].to_numpy(float)
+    every = np.concatenate([dist, baseline]) if baseline is not None else dist
+    edges = np.linspace(min(0.0, dist.min()), np.quantile(every, 0.999), bins + 1)   # drop the empty far tail
+    fig, ax = plt.subplots(figsize=figsize)
+    for w, label, color in [((p["links"] - p["neg"]).to_numpy(float), "non-negative links", SERIES_COLORS["blue"]),
+                            (p["neg"].to_numpy(float), "negative links", SERIES_COLORS["orange"])]:
+        h, _ = np.histogram(dist, bins=edges, weights=w, density=True)
+        ax.stairs(h, edges, lw=2, color=color, label=f"{label} (median {_weighted_median(dist, w):.2f})")
+    if baseline is not None:
+        h, _ = np.histogram(baseline, bins=edges, density=True)
+        ax.stairs(h, edges, lw=1.5, ls="--", color=SERIES_COLORS["grey"], label=f"random pairs (median {np.median(baseline):.2f})")
+    ax.set_xlabel("cosine distance between source and target embeddings")
+    ax.set_ylabel("density")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    return fig
+
+
+# ==========================================================================
+# Step 2: what triggers negativity? Pile-on events
+# --------------------------------------------------------------------------
+# A pile-on is a week in which a target suddenly receives far more negative
+# links than its own recent baseline, from several source communities.
+# ==========================================================================
+
+# Every dated event in this file (including the ones commented out of EVENTS to keep
+# the plots readable), used only to match pile-ons to the nearest real-world event.
+ALL_EVENTS = {
+    **EVENTS, **MODERATION_EVENTS,
+    "Ukraine: MH17 shot down": "2014-07-17",
+    "Gamergate begins": "2014-08-27",
+    "The Fappening leak": "2014-08-31",
+    "Trump announces candidacy": "2015-06-16",
+    "Charleston church shooting": "2015-06-17",
+    "Victoria Taylor fired / blackout": "2015-07-02",
+    "Pao apologises": "2015-07-06",
+    "Huffman previews quarantine": "2015-07-29",
+    "San Bernardino shooting": "2015-12-02",
+    "Orlando Pulse shooting": "2016-06-12",
+    "Dallas police shooting": "2016-07-07",
+    "DNC email leak": "2016-07-22",
+    "Women's March": "2017-01-21",
+    "Travel ban executive order": "2017-01-27",
+    "r/altright banned": "2017-02-01",
+}
+
+
+def target_week_series(links: pd.DataFrame, min_neg: int = 5) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Weekly incoming negative links and weekly incoming links (all signs), as
+    targets x weeks tables with empty weeks filled with 0. Only targets that receive at
+    least `min_neg` negative links in some week are kept (no other target can burst)."""
+    weeks = pd.date_range(links["WEEK"].min(), links["WEEK"].max(), freq="7D")
+    neg = links["LINK_SENTIMENT"].eq(-1)
+    negw = links[neg].groupby(["TARGET_SUBREDDIT", "WEEK"], observed=True).size().unstack(fill_value=0)
+    negw = negw[negw.max(axis=1) >= min_neg].reindex(columns=weeks, fill_value=0)
+    sub = links[links["TARGET_SUBREDDIT"].isin(negw.index)]
+    allw = (sub.groupby(["TARGET_SUBREDDIT", "WEEK"], observed=True).size().unstack(fill_value=0)
+            .reindex(index=negw.index, columns=weeks, fill_value=0))
+    return negw, allw
+
+
+def detect_bursts(negw: pd.DataFrame, allw: pd.DataFrame, window: int = 8, min_history: int = 4,
+                  z: float = 3.0, min_neg: int = 5, share_check: bool = True) -> pd.DataFrame:
+    """Flag target-weeks whose incoming negative links jump above the target's own recent past.
+
+    Baseline: mean and sd of the previous `window` weeks (current week excluded, at least
+    `min_history` weeks). A week is flagged when
+      z = (x - mean) / max(sd, sqrt(mean), 1) >= `z`   (the floor stops 1-2 links from counting),
+      x >= `min_neg`, and
+      (if `share_check`) the negative share of incoming links that week is above the
+      baseline share, so that the burst is one of negativity, not just of attention.
+    Returns one row per flagged (target, week)."""
+    X, A = negw.T.astype(float), allw.T.astype(float)            # weeks x targets
+    prevX, prevA = X.shift(1), A.shift(1)
+    mean = prevX.rolling(window, min_periods=min_history).mean()
+    sd = prevX.rolling(window, min_periods=min_history).std()
+    scale = np.maximum(np.maximum(sd.fillna(0), np.sqrt(mean.fillna(0))), 1.0)
+    zs = (X - mean) / scale
+    base_neg = prevX.rolling(window, min_periods=min_history).sum()
+    base_all = prevA.rolling(window, min_periods=min_history).sum()
+    base_share = (base_neg / base_all.where(base_all > 0)).fillna(0)
+    share = X / A.where(A > 0)
+    flag = (zs >= z) & (X >= min_neg) & mean.notna()
+    if share_check:
+        flag &= share > base_share
+    cols = {"neg": X, "links": A, "baseline_mean": mean, "baseline_sd": sd, "z": zs,
+            "neg_share": share, "baseline_share": base_share, "baseline_links": base_all}
+    fs = flag.stack()
+    sel = fs.index[fs.to_numpy(dtype=bool)]                       # flagged (week, target) cells
+    out = pd.DataFrame({k: v.stack().reindex(sel) for k, v in cols.items()}, index=sel)
+    out.index.names = ["week", "target"]
+    return out.reset_index().sort_values(["target", "week"]).reset_index(drop=True)
+
+
+def burst_episodes(bursts: pd.DataFrame, gap: int = 1) -> pd.DataFrame:
+    """Merge flagged weeks of the same target into episodes (a gap of up to `gap` unflagged
+    weeks is bridged). One row per episode: start / end week (start of the last flagged week),
+    flagged weeks, peak week, peak negative links, baseline mean before the episode, max z."""
+    b = bursts.sort_values(["target", "week"])
+    new = (b["target"] != b["target"].shift()) | ((b["week"] - b["week"].shift()) > pd.Timedelta(weeks=gap + 1))
+    b = b.assign(episode=new.cumsum() - 1)
+    g = b.groupby("episode")
+    ep = pd.DataFrame({
+        "target": g["target"].first(), "start": g["week"].min(), "end": g["week"].max(),
+        "flagged_weeks": g.size(), "peak_week": b.loc[g["neg"].idxmax(), "week"].to_numpy(),
+        "peak_neg": g["neg"].max(), "baseline_mean": g["baseline_mean"].first(),
+        "baseline_share": g["baseline_share"].first(), "new_target": g["baseline_links"].first().eq(0),
+        "max_z": g["z"].max(),
+    })
+    return ep
+
+
+def describe_episodes(episodes: pd.DataFrame, links: pd.DataFrame, roles: pd.DataFrame | None = None,
+                      min_sources: int = 3, max_top_share: float = 0.5) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Describe each episode from its negative links (window = start .. end + 7 days):
+    negative links, excess over the baseline, distinct sources, top source and its share,
+    share sent by Step 1 reactors / 'both' (if `roles` is given), negative share in the
+    window, duration (days between the first and last day above the baseline daily rate),
+    peak-day share and half-life (days from the peak day until the daily count first falls
+    to half the peak's excess over the baseline), and the kind:
+    'pile-on' (>= `min_sources` sources and top source < `max_top_share`) or 'single attacker'.
+    Returns (episodes with these columns, participants: episode x source x negative links)."""
+    neg = links[links["LINK_SENTIMENT"] == -1]
+    by_target = dict(tuple(neg.groupby("TARGET_SUBREDDIT", observed=True)))
+    all_in = links.groupby(["TARGET_SUBREDDIT", "WEEK"], observed=True).size()
+    reactive = set(roles.index[roles["role"].isin(["reactor", "both"])]) if roles is not None else set()
+    rows, parts = [], []
+    for eid, ep in episodes.iterrows():
+        lo, hi = ep["start"], ep["end"] + pd.Timedelta(days=7)
+        w = by_target[ep["target"]]
+        w = w[(w["TIMESTAMP"] >= lo) & (w["TIMESTAMP"] < hi)]
+        n_weeks = (hi - lo).days / 7
+        src = w["SOURCE_SUBREDDIT"].value_counts()
+        parts.append(pd.DataFrame({"episode": eid, "source": src.index, "neg_links": src.to_numpy()}))
+        daily = w.groupby(w["TIMESTAMP"].dt.floor("D")).size().reindex(pd.date_range(lo, hi - pd.Timedelta(days=1)), fill_value=0)
+        base_day = ep["baseline_mean"] / 7
+        above = daily.index[daily > base_day]
+        peak_day = daily.idxmax()
+        half = base_day + 0.5 * (daily.max() - base_day)
+        after = daily[daily.index > peak_day]
+        below = after.index[after <= half]
+        weeks_in = pd.date_range(lo, ep["end"], freq="7D")
+        n_in = sum(all_in.get((ep["target"], wk), 0) for wk in weeks_in)
+        rows.append({
+            "neg_links": len(w), "excess": len(w) - ep["baseline_mean"] * n_weeks,
+            "sources": len(src), "top_source": src.index[0], "top_source_share": src.iloc[0] / len(w),
+            "reactor_share": w["SOURCE_SUBREDDIT"].isin(reactive).mean() if roles is not None else np.nan,
+            "neg_share": len(w) / n_in if n_in else np.nan,
+            "duration_days": (above.max() - above.min()).days + 1 if len(above) else 0,
+            "peak_day": peak_day, "peak_day_share": daily.max() / len(w),
+            "half_life_days": (below[0] - peak_day).days if len(below) else np.nan,
+        })
+    desc = pd.concat([episodes, pd.DataFrame(rows, index=episodes.index)], axis=1)
+    desc["kind"] = np.where((desc["sources"] >= min_sources) & (desc["top_source_share"] < max_top_share),
+                            "pile-on", "single attacker")
+    if roles is not None:
+        desc["target_role"] = desc["target"].map(roles["role"]).fillna("too few links")
+    return desc, pd.concat(parts, ignore_index=True)
+
+
+def recurring_sources(participants: pd.DataFrame, desc: pd.DataFrame, roles: pd.DataFrame | None = None,
+                      min_links: int = 2, kind: str | None = "pile-on") -> pd.DataFrame:
+    """How many episodes (of `kind`, or all) each source joined with >= `min_links` negative
+    links, with the source's Step 1 role."""
+    p = participants[participants["neg_links"] >= min_links]
+    if kind is not None:
+        p = p[p["episode"].isin(desc.index[desc["kind"] == kind])]
+    out = p.groupby("source").agg(episodes=("episode", "nunique"), neg_links=("neg_links", "sum"))
+    if roles is not None:
+        out["role"] = out.index.map(roles["role"]).fillna("too few links")
+    return out.sort_values(["episodes", "neg_links"], ascending=False)
+
+
+def reddit_url(post_id: str) -> str:
+    """Link to a post from its SNAP POST_ID. About 90 % of the IDs are the 6-character reddit
+    id followed by an 's'; the others are the bare 6-character id (which may itself end in 's'),
+    so the 's' is only stripped from 7-character IDs."""
+    pid = str(post_id)
+    return f"https://www.reddit.com/comments/{pid[:-1] if len(pid) == 7 and pid.endswith('s') else pid}"
+
+
+def episode_posts(episode: pd.Series, links: pd.DataFrame, n: int = 10) -> pd.DataFrame:
+    """The negative posts of one episode, from its peak day outwards (closest to the peak first),
+    with reddit URLs, to look up what the pile-on was about."""
+    lo, hi = episode["start"], episode["end"] + pd.Timedelta(days=7)
+    w = links[(links["TARGET_SUBREDDIT"] == episode["target"]) & links["LINK_SENTIMENT"].eq(-1)
+              & (links["TIMESTAMP"] >= lo) & (links["TIMESTAMP"] < hi)]
+    w = w.drop_duplicates("POST_ID").assign(
+        dist=(w["TIMESTAMP"] - (episode["peak_day"] + pd.Timedelta(hours=12))).abs())
+    w = w.sort_values("dist").head(n)
+    return pd.DataFrame({"source": w["SOURCE_SUBREDDIT"], "time": w["TIMESTAMP"], "post_id": w["POST_ID"],
+                         "url": w["POST_ID"].map(reddit_url)}).reset_index(drop=True)
+
+
+def match_events(dates, events: dict | None = None, max_days: int = 14) -> pd.DataFrame:
+    """Nearest event (within +-`max_days`) for each date: name and offset in days (date - event)."""
+    events = ALL_EVENTS if events is None else events
+    ev = pd.Series(pd.to_datetime(list(events.values())), index=list(events.keys())).sort_values()
+    rows = []
+    for d in pd.to_datetime(pd.Series(dates)):
+        off = (d - ev).dt.days
+        i = off.abs().idxmin()
+        ok = abs(off[i]) <= max_days
+        rows.append({"event": i if ok else None, "days after event": int(off[i]) if ok else np.nan})
+    return pd.DataFrame(rows)
+
+
+def plot_pileon_timeline(desc: pd.DataFrame, events: dict | None = None, n_labels: int = 10, figsize=(13, 5)):
+    """Every pile-on as a dot at its peak week, height = excess negative links (log scale),
+    coloured by the target's Step 1 role; the biggest ones are labelled."""
+    fig, ax = plt.subplots(figsize=figsize)
+    colors = {**ROLE_COLORS, "too few links": "#c8c8c2"}
+    for role in ["too few links", "neither", "reactor", "trigger", "both"]:
+        r = desc[desc["target_role"] == role]
+        if len(r):
+            ax.scatter(r["peak_week"], r["excess"].clip(lower=1), s=10 + 3 * r["sources"],
+                       color=colors[role], alpha=0.8, edgecolors="white", linewidths=0.5,
+                       label=f"target role: {role} ({len(r)})")
+    for _, row in desc.nlargest(n_labels, "excess").iterrows():
+        ax.annotate(row["target"], (row["peak_week"], row["excess"]), fontsize=7, xytext=(4, 2),
+                    textcoords="offset points")
+    ax.set_yscale("log")
+    ax.set_ylabel("excess negative links over the baseline")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=5, frameon=False,
+              title="dot size = number of sources", title_fontsize=7)
+    if events:
+        add_events_to_plot(ax, events)
+    fig.tight_layout()
+    return fig
+
+
+def plot_episode_daily(desc_rows: pd.DataFrame, links: pd.DataFrame, top_sources: int = 3, pad_days: int = 14,
+                       ncols: int = 2, figsize_per=(6.5, 2.8)):
+    """Small multiples: daily negative links into each episode's target, from `pad_days` before
+    to `pad_days` after the episode, stacked by its top sources (+ 'other')."""
+    palette = [SERIES_COLORS["blue"], SERIES_COLORS["orange"], SERIES_COLORS["aqua"]]
+    n = len(desc_rows)
+    nrows = int(np.ceil(n / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(figsize_per[0] * ncols, figsize_per[1] * nrows), squeeze=False)
+    for ax, (_, ep) in zip(axes.ravel(), desc_rows.iterrows()):
+        lo = ep["start"] - pd.Timedelta(days=pad_days)
+        hi = ep["end"] + pd.Timedelta(days=7 + pad_days)
+        w = links[(links["TARGET_SUBREDDIT"] == ep["target"]) & links["LINK_SENTIMENT"].eq(-1)
+                  & (links["TIMESTAMP"] >= lo) & (links["TIMESTAMP"] < hi)]
+        days = pd.date_range(lo, hi - pd.Timedelta(days=1))
+        top = w["SOURCE_SUBREDDIT"].value_counts().index[:top_sources]
+        grp = w["SOURCE_SUBREDDIT"].where(w["SOURCE_SUBREDDIT"].isin(top), "other")
+        tab = (w.groupby([w["TIMESTAMP"].dt.floor("D"), grp]).size().unstack(fill_value=0)
+               .reindex(index=days, fill_value=0).reindex(columns=[*top, "other"], fill_value=0))
+        bottom = np.zeros(len(tab))
+        for c, color in zip(tab.columns, palette[:len(top)] + ["#b4b4ae"]):
+            ax.bar(tab.index, tab[c], bottom=bottom, width=0.85, color=color, label=c, edgecolor="white", linewidth=0.3)
+            bottom += tab[c].to_numpy()
+        ax.axvspan(ep["start"], ep["end"] + pd.Timedelta(days=7), color="#eeeeea", zorder=0)
+        ax.set_title(f"r/{ep['target']}  ({ep['start']:%Y-%m-%d})", fontsize=9)
+        ax.legend(fontsize=7, loc="upper left")
+        ax.xaxis.set_major_locator(mdates.AutoDateLocator(maxticks=6))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+        ax.tick_params(labelsize=7)
+        ax.grid(alpha=0.3, axis="y")
+    for ax in axes.ravel()[n:]:
+        ax.axis("off")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("negative links / day", fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+# ==========================================================================
+# Step 3: does negativity actually spread? Chaining, retaliation, carry-over
+# --------------------------------------------------------------------------
+# Every statistic is compared with null models that keep each source's activity:
+#   labels: permute the negative flags among a source's posts in the same block (month);
+#   times:  redraw each post's time uniformly inside its (source, block).
+# Nulls act on posts (all links of a post share their label and timestamp).
+# Caveat: chains are inferred from timing; the data do not say what S reacted to.
+# ==========================================================================
+_K = np.int64(2 ** 28)               # seconds per entity slot in the sort keys (~8.5 years)
+_OFF = np.int64(60 * 86400)          # time offset so that t - delta is never negative
+DAY = 86400
+
+
+def spread_context(links: pd.DataFrame, block: str = "M") -> dict:
+    """Integer-coded arrays for the spread tests: subreddit codes, one row per post (source,
+    time in seconds, negative flag, primary target, block bounds and group) and one row per
+    link (source, target, post)."""
+    codes_all, names = pd.factorize(pd.concat([links["SOURCE_SUBREDDIT"], links["TARGET_SUBREDDIT"]],
+                                              ignore_index=True).astype(str))
+    n = len(links)
+    l_src, l_tgt = codes_all[:n].astype(np.int64), codes_all[n:].astype(np.int64)
+    l_post, post_ids = pd.factorize(links["POST_ID"])
+    first = np.unique(l_post, return_index=True)[1]
+    t0 = links["TIMESTAMP"].min().floor("D")
+    secs = ((links["TIMESTAMP"] - t0).dt.total_seconds().to_numpy()).astype(np.int64) + _OFF
+    neg_l = links["LINK_SENTIMENT"].eq(-1).to_numpy()
+    p_src, p_time, p_neg, p_tgt = l_src[first], secs[first], neg_l[first], l_tgt[first]
+    if not (np.array_equal(p_src[l_post], l_src) and np.array_equal(p_time[l_post], secs)
+            and np.array_equal(p_neg[l_post], neg_l)):
+        raise ValueError("a POST_ID has several sources, timestamps or labels")
+    per = links["TIMESTAMP"].iloc[first].dt.to_period(block)
+    b_start = ((per.dt.start_time - t0).dt.total_seconds().to_numpy()).astype(np.int64) + _OFF
+    b_end = ((per.dt.end_time - t0).dt.total_seconds().to_numpy()).astype(np.int64) + _OFF + 1
+    b_start, b_end = np.maximum(b_start, secs.min()), np.minimum(b_end, secs.max() + 1)
+    group = pd.factorize(pd.MultiIndex.from_arrays([p_src, per.to_numpy()]))[0]
+    return {"names": np.asarray(names), "N": np.int64(len(names)), "t0": t0, "block": block,
+            "l_src": l_src, "l_tgt": l_tgt, "l_post": l_post,
+            "p_src": p_src, "p_tgt": p_tgt, "p_time": p_time, "p_neg": p_neg,
+            "p_bstart": b_start, "p_bend": b_end, "p_group": group,
+            "p_group_order": np.argsort(group, kind="stable")}
+
+
+def null_labels(ctx: dict, rng) -> tuple[np.ndarray, np.ndarray]:
+    """Permute the negative flags among the posts of each (source, block); times unchanged."""
+    g = ctx["p_group"]
+    shuffled = np.lexsort((rng.random(len(g)), g))
+    neg = np.empty_like(ctx["p_neg"])
+    neg[ctx["p_group_order"]] = ctx["p_neg"][shuffled]
+    return neg, ctx["p_time"]
+
+
+def null_times(ctx: dict, rng) -> tuple[np.ndarray, np.ndarray]:
+    """Redraw each post's time uniformly inside its (source, block); labels unchanged."""
+    span = ctx["p_bend"] - ctx["p_bstart"]
+    t = ctx["p_bstart"] + (rng.random(len(span)) * span).astype(np.int64)
+    return ctx["p_neg"], t
+
+
+NULLS = {"labels": null_labels, "times": null_times}
+
+
+def spread_state(ctx: dict, neg: np.ndarray, time: np.ndarray, post_order: np.ndarray | None = None) -> dict:
+    """Sorted keys of the negative links (by target, by source, by ordered pair) and the posts
+    sorted by (source, time), for one labelling / timing of the posts."""
+    m = neg[ctx["l_post"]]
+    s, t, tm = ctx["l_src"][m], ctx["l_tgt"][m], time[ctx["l_post"]][m]
+    N = ctx["N"]
+    order = np.argsort(tm, kind="stable")
+    s, t, tm = s[order], t[order], tm[order]
+    st = {"s": s, "t": t, "tm": tm, "N": N,
+          "key_tgt": np.sort(t * _K + tm),
+          "key_pair": np.sort((s * N + t) * _K + tm)}
+    ks = s * _K + tm
+    st["src_order"] = np.argsort(ks, kind="stable")
+    st["key_src"] = ks[st["src_order"]]
+    if post_order is None:
+        post_order = np.lexsort((time, ctx["p_src"]))
+    st["post_order"] = post_order
+    st["p_neg"], st["p_time"], st["p_src"], st["p_tgt"] = neg, time, ctx["p_src"], ctx["p_tgt"]
+    return st
+
+
+def _window_count(keys, ent, tm, delta_s, window):
+    q = ent * _K + tm
+    if window == "after":                         # (t, t + delta]
+        return np.searchsorted(keys, q + delta_s, "right") - np.searchsorted(keys, q, "right")
+    return np.searchsorted(keys, q, "left") - np.searchsorted(keys, q - delta_s, "left")   # [t - delta, t)
+
+
+def chaining_stat(st: dict, delta_days: float, window: str = "after", return_flags: bool = False) -> dict:
+    """Share of negative links B -> C that are followed (window='after', within (t, t + delta])
+    or preceded ('before', [t - delta, t)) by >= 1 negative link A -> B with A != C."""
+    d = np.int64(delta_days * DAY)
+    n_all = _window_count(st["key_tgt"], st["s"], st["tm"], d, window)            # anything into B
+    n_c = _window_count(st["key_pair"], st["t"] * st["N"] + st["s"], st["tm"], d, window)   # C -> B
+    n = n_all - n_c
+    out = {"share": float((n > 0).mean()), "mean responses": float(n.mean())}
+    if return_flags:
+        out["flags"] = n > 0
+    return out
+
+
+def retaliation_stat(st: dict, delta_days: float, window: str = "after", return_flags: bool = False) -> dict:
+    """Share of negative links S -> T followed (or preceded) within delta by a negative T -> S."""
+    d = np.int64(delta_days * DAY)
+    n = _window_count(st["key_pair"], st["t"] * st["N"] + st["s"], st["tm"], d, window)
+    out = {"share": float((n > 0).mean()), "mean responses": float(n.mean())}
+    if return_flags:
+        out["flags"] = n > 0
+    return out
+
+
+def carryover_stat(st: dict, delta_days: float, other_target: bool = False) -> dict:
+    """Consecutive posts of the same source at most delta apart: P(next negative | previous
+    negative) ('share'), P(next negative | previous non-negative), the base rate of the next
+    post being negative, and lift = share / base. With `other_target`, only pairs whose next
+    post goes to a different (primary) target: spread to new targets, not a continued campaign."""
+    o = st["post_order"]
+    src, tm, neg, tgt = st["p_src"][o], st["p_time"][o], st["p_neg"][o], st["p_tgt"][o]
+    ok = (src[1:] == src[:-1]) & ((tm[1:] - tm[:-1]) <= delta_days * DAY)
+    if other_target:
+        ok &= tgt[1:] != tgt[:-1]
+    prev, nxt = neg[:-1][ok], neg[1:][ok]
+    base = nxt.mean()
+    p_nn = nxt[prev].mean()
+    return {"share": float(p_nn), "P(next neg | prev non-neg)": float(nxt[~prev].mean()),
+            "base": float(base), "lift": float(p_nn / base), "pairs": int(ok.sum())}
+
+
+MECHANISMS = {
+    "chaining": (chaining_stat, ("after", "before")),
+    "retaliation": (retaliation_stat, ("after", "before")),
+    "carry-over": (carryover_stat, ("any target", "other target")),
+}
+
+
+def _evaluate(st, specs):
+    out = []
+    for mech, variant, delta in specs:
+        fn_, _ = MECHANISMS[mech]
+        if mech == "carry-over":
+            out.append(fn_(st, delta, other_target=(variant == "other target"))["share"])
+        else:
+            out.append(fn_(st, delta, window=variant)["share"])
+    return np.array(out)
+
+
+def spread_tests(ctx: dict, deltas=(1, 3, 7), nulls=("labels", "times"), mechanisms=None,
+                 n_iter: int = 100, seed: int = 0) -> pd.DataFrame:
+    """Observed statistic vs null for every mechanism x variant x delta x null.
+    'observed' is the share of negative links followed by a response (chaining, retaliation)
+    or P(next post negative | previous negative) (carry-over). Each null draw is shared by all
+    statistics. Columns: null mean, 95 % band, ratio observed / null mean, z and the empirical
+    one-sided p-value (1 + #null >= observed) / (n_iter + 1)."""
+    mechanisms = mechanisms or list(MECHANISMS)
+    specs = [(m, v, d) for m in mechanisms for v in MECHANISMS[m][1] for d in deltas]
+    base_order = np.lexsort((ctx["p_time"], ctx["p_src"]))
+    obs = _evaluate(spread_state(ctx, ctx["p_neg"], ctx["p_time"], base_order), specs)
+    rows = []
+    for null in nulls:
+        rng = np.random.default_rng(seed)
+        draws = np.empty((n_iter, len(specs)))
+        for i in range(n_iter):
+            neg, time = NULLS[null](ctx, rng)
+            st = spread_state(ctx, neg, time, base_order if null == "labels" else None)
+            draws[i] = _evaluate(st, specs)
+        for j, (m, v, d) in enumerate(specs):
+            x = draws[:, j]
+            sd = x.std(ddof=1)
+            rows.append({"mechanism": m, "variant": v, "delta_days": d, "null": null, "observed": obs[j],
+                         "null mean": x.mean(), "null 2.5%": np.percentile(x, 2.5),
+                         "null 97.5%": np.percentile(x, 97.5), "ratio": obs[j] / x.mean(),
+                         "z": (obs[j] - x.mean()) / sd if sd > 0 else np.nan,
+                         "p": (1 + (x >= obs[j]).sum()) / (n_iter + 1)})
+    return pd.DataFrame(rows).set_index(["mechanism", "variant", "delta_days", "null"]).sort_index()
+
+
+def plot_lag_profiles(table: pd.DataFrame, null: str = "labels", figsize=(13, 3.8)):
+    """Observed / null-mean ratio against delta (log x), with the 95 % null band turned into a
+    ratio band, one panel per mechanism and one line per variant. Ratio 1 = no excess."""
+    t = table.xs(null, level="null")
+    mechs = list(dict.fromkeys(t.index.get_level_values(0)))
+    fig, axes = plt.subplots(1, len(mechs), figsize=figsize, sharey=False)
+    for ax, mech in zip(np.atleast_1d(axes), mechs):
+        tm = t.loc[mech]
+        for (variant, sub), color in zip(tm.groupby(level=0, sort=False),
+                                         [SERIES_COLORS["orange"], SERIES_COLORS["blue"]]):
+            sub = sub.droplevel(0)
+            x = sub.index.to_numpy(float)
+            ax.plot(x, sub["ratio"], marker="o", ms=5, lw=2, color=color, label=variant)
+            ax.fill_between(x, sub["null 2.5%"] / sub["null mean"], sub["null 97.5%"] / sub["null mean"],
+                            color=color, alpha=0.15, lw=0)
+        ax.axhline(1, color="black", lw=1)
+        ax.set_xscale("log")
+        ax.set_xticks(x, [f"{v * 24:.0f} h" if v < 1 else f"{v:g} d" for v in x], fontsize=8)
+        ax.set_title(mech)
+        ax.set_xlabel("window delta")
+        ax.legend(fontsize=8)
+        ax.grid(alpha=0.3)
+    np.atleast_1d(axes)[0].set_ylabel(f"observed / null mean ({null} null)")
+    fig.tight_layout()
+    return fig
+
+
+def group_retaliation(ctx: dict, groups: pd.Series, delta_days: float = 3, null: str = "labels",
+                      n_iter: int = 50, seed: int = 0) -> pd.DataFrame:
+    """Retaliation share by group of the attacked subreddit T (e.g. its Step 1 role), observed
+    and under the null (mean over `n_iter` draws)."""
+    def by_group(st):
+        f = retaliation_stat(st, delta_days, return_flags=True)["flags"]
+        g = pd.Series(ctx["names"][st["t"]]).map(groups).fillna("other").to_numpy()
+        return pd.DataFrame({"g": g, "f": f}).groupby("g")["f"].agg(["mean", "size"])
+    base_order = np.lexsort((ctx["p_time"], ctx["p_src"]))
+    obs = by_group(spread_state(ctx, ctx["p_neg"], ctx["p_time"], base_order))
+    rng = np.random.default_rng(seed)
+    draws = []
+    for _ in range(n_iter):
+        neg, time = NULLS[null](ctx, rng)
+        draws.append(by_group(spread_state(ctx, neg, time, base_order if null == "labels" else None))["mean"])
+    d = pd.concat(draws, axis=1)
+    return pd.DataFrame({"attacks": obs["size"], "observed": obs["mean"], "null mean": d.mean(axis=1),
+                         "null 97.5%": d.quantile(0.975, axis=1), "ratio": obs["mean"] / d.mean(axis=1)})
+
+
+# --------------------------------------------------------------------------
+# Step 3: cascade trees of chained negative links
+# --------------------------------------------------------------------------
+def cascade_forest(st: dict, delta_days: float, max_steps: int = 20) -> dict:
+    """Link chained negative links into trees. The parent of a negative link A -> B at t2 is
+    the most recent negative link B -> C (C != A) in [t2 - delta, t2): A reacts to B, who was
+    reacting to C. Links without such a parent are roots. Arrays follow st's time order."""
+    d = np.int64(delta_days * DAY)
+    s, t, tm = st["s"], st["t"], st["tm"]
+    keys, order = st["key_src"], st["src_order"]
+    n = len(s)
+    q = t * _K + tm                                 # B's own negative links strictly before t2
+    idx = np.searchsorted(keys, q, "left") - 1
+    parent = np.full(n, -1, dtype=np.int64)
+    pending = np.arange(n)
+    for _ in range(max_steps):
+        i = idx[pending]
+        valid = i >= 0
+        cand = np.where(valid, order[np.maximum(i, 0)], 0)
+        valid &= (s[cand] == t[pending]) & (tm[cand] >= tm[pending] - d)
+        same = valid & (t[cand] == s[pending])      # B -> A is retaliation, not chaining: step back
+        good = valid & ~same
+        parent[pending[good]] = cand[good]
+        pending, idx_next = pending[same], i[same] - 1
+        if not len(pending):
+            break
+        idx[pending] = idx_next
+    root = np.arange(n)
+    depth = np.zeros(n, dtype=np.int64)
+    for i in range(n):                              # parents are earlier, so one pass in time order
+        p = parent[i]
+        if p >= 0:
+            root[i], depth[i] = root[p], depth[p] + 1
+    return {"parent": parent, "root": root, "depth": depth}
+
+
+def cascade_summary(forest: dict) -> dict:
+    """Tree sizes and depths of a cascade forest, plus headline numbers."""
+    root, depth = forest["root"], forest["depth"]
+    sizes = np.bincount(root, minlength=len(root))
+    roots = np.flatnonzero(forest["parent"] < 0)
+    tree_depth = np.zeros(len(root), dtype=np.int64)
+    np.maximum.at(tree_depth, root, depth)
+    sizes, tree_depth = sizes[roots], tree_depth[roots]
+    return {"sizes": sizes, "depths": tree_depth, "trees": len(roots),
+            "share in cascades (size >= 2)": float(sizes[sizes >= 2].sum() / sizes.sum()),
+            "mean size": float(sizes.mean()), "largest": int(sizes.max()), "max depth": int(tree_depth.max())}
+
+
+def cascade_null(ctx: dict, deltas=(1, 3, 7), null: str = "labels", n_iter: int = 50, seed: int = 0) -> dict:
+    """Observed cascade summaries and null draws for each delta: {delta: (observed, [null summaries])}."""
+    base_order = np.lexsort((ctx["p_time"], ctx["p_src"]))
+    st0 = spread_state(ctx, ctx["p_neg"], ctx["p_time"], base_order)
+    out = {d: (cascade_summary(cascade_forest(st0, d)), []) for d in deltas}
+    rng = np.random.default_rng(seed)
+    for _ in range(n_iter):
+        neg, time = NULLS[null](ctx, rng)
+        st = spread_state(ctx, neg, time, base_order if null == "labels" else None)
+        for d in deltas:
+            out[d][1].append(cascade_summary(cascade_forest(st, d)))
+    return out
+
+
+def cascade_table(results: dict) -> pd.DataFrame:
+    """Headline cascade numbers per delta: observed vs null mean and 95 % band."""
+    rows = []
+    for d, (obs, nulls) in results.items():
+        for k in ["share in cascades (size >= 2)", "mean size", "largest", "max depth"]:
+            x = np.array([n[k] for n in nulls], float)
+            rows.append({"delta_days": d, "measure": k, "observed": obs[k], "null mean": x.mean(),
+                         "null 2.5%": np.percentile(x, 2.5), "null 97.5%": np.percentile(x, 97.5)})
+    return pd.DataFrame(rows).set_index(["delta_days", "measure"])
+
+
+def _ccdf(values, grid):
+    v = np.sort(np.asarray(values))
+    return 1 - np.searchsorted(v, grid, "left") / len(v)
+
+
+def plot_cascades(results: dict, figsize_per=(4.2, 3.4)):
+    """Per delta: CCDF of tree size (top) and of tree depth (bottom), observed (orange) vs null
+    mean (grey line) and 95 % band. Log-log for size."""
+    deltas = list(results)
+    fig, axes = plt.subplots(2, len(deltas), figsize=(figsize_per[0] * len(deltas), figsize_per[1] * 2), squeeze=False)
+    for j, d in enumerate(deltas):
+        obs, nulls = results[d]
+        for i, key in enumerate(["sizes", "depths"]):
+            ax = axes[i, j]
+            top = max(obs[key].max(), max(n[key].max() for n in nulls))
+            grid = np.unique(np.round(np.logspace(0, np.log10(top + 1), 60))).astype(int) if key == "sizes" \
+                else np.arange(0, top + 1)
+            nul = np.array([_ccdf(n[key], grid) for n in nulls])
+            ax.fill_between(grid, np.percentile(nul, 2.5, axis=0), np.percentile(nul, 97.5, axis=0),
+                            color=SERIES_COLORS["grey"], alpha=0.3, lw=0, label="null 95 % band")
+            ax.plot(grid, nul.mean(axis=0), color=SERIES_COLORS["grey"], lw=1.5, label="null mean")
+            ax.plot(grid, _ccdf(obs[key], grid), color=SERIES_COLORS["orange"], lw=2, label="observed")
+            ax.set_yscale("log")
+            if key == "sizes":
+                ax.set_xscale("log")
+                ax.set_title(f"delta = {d:g} days")
+            ax.set_xlabel("tree size (negative links)" if key == "sizes" else "tree depth (chain length)")
+            ax.grid(alpha=0.3)
+            if j == 0:
+                ax.set_ylabel("share of trees >= x")
+            if i == 0 and j == 0:
+                ax.legend(fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def largest_cascades(st: dict, forest: dict, ctx: dict, k: int = 5) -> pd.DataFrame:
+    """The k biggest cascade trees: root link and date, size, depth, time span, number of
+    subreddits involved and the most involved ones."""
+    names, t0 = ctx["names"], ctx["t0"]
+    root = forest["root"]
+    sizes = np.bincount(root, minlength=len(root))
+    rows = []
+    for r in np.argsort(-sizes)[:k]:
+        members = np.flatnonzero(root == r)
+        subs = pd.Series(np.concatenate([names[st["s"][members]], names[st["t"][members]]])).value_counts()
+        when = lambda sec: t0 + pd.Timedelta(seconds=int(sec - _OFF))
+        rows.append({"root link": f"{names[st['s'][r]]} -> {names[st['t'][r]]}", "start": when(st["tm"][r]),
+                     "end": when(st["tm"][members].max()), "size": int(sizes[r]),
+                     "depth": int(forest["depth"][members].max()), "subreddits": len(subs),
+                     "most involved": ", ".join(subs.index[:6])})
+    return pd.DataFrame(rows)
