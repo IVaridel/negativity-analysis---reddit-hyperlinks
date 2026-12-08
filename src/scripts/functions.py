@@ -13,6 +13,8 @@ import umap
 from sklearn.neighbors import NearestNeighbors
 import networkx as nx
 import matplotlib.colors as mcolors
+from sklearn.metrics import silhouette_score
+
 
 
 EXPECTED_COLUMNS = [
@@ -743,3 +745,90 @@ def find_negative_communities(df, threshold):
 
     # Return communities above the threshold
     return negative_ratio[negative_ratio > threshold].index.tolist()
+
+def summarize_clusters(df):
+    """
+    Summarizes the number and names of communities in each cluster.
+
+    Args:
+        df (pd.DataFrame): DataFrame with community names and cluster labels.
+
+    Returns:
+        pd.DataFrame: Cluster, community count, and community names.
+    """
+    community_col = df.columns[0]
+
+    return (
+        df.groupby("cluster")
+        .agg(
+            n_communities=(community_col, "count"),
+            communities=(community_col, list)
+        )
+        .reset_index()
+    )
+
+def add_cluster_negativity(clustered_df, comments_df):
+    """
+    Calculates the negative comment ratio for each cluster.
+
+    Args:
+        clustered_df (pd.DataFrame): DataFrame containing cluster assignments and communities.
+        comments_df (pd.DataFrame): DataFrame containing SOURCE_SUBREDDIT and LINK_SENTIMENT.
+
+    Returns:
+        pd.DataFrame: Original cluster summary with an added negative_ratio column.
+    """
+    # Calculate negativity for each community
+    community_stats = (
+        comments_df.groupby("SOURCE_SUBREDDIT")["LINK_SENTIMENT"]
+        .agg(
+            negative_count=lambda x: (x == -1).sum(),
+            total_count="count"
+        )
+    )
+
+    # Calculate negativity for each cluster
+    def calculate_ratio(communities):
+        stats = community_stats.reindex(communities).fillna(0)
+        total_comments = stats["total_count"].sum()
+
+        return stats["negative_count"].sum() / total_comments if total_comments > 0 else 0
+
+    result = clustered_df.copy()
+    result["negative_ratio"] = result["communities"].apply(calculate_ratio)
+
+    return result
+
+def plot_silhouette_scores(df, k_range=range(2, 11)):
+    """
+    Calculates and plots silhouette scores for different k values.
+
+    Args:
+        X (array): Data used for clustering.
+        k_range (range): Candidate numbers of clusters.
+
+    Returns:
+        pd.DataFrame: Silhouette scores for each k.
+    """
+    scores = []
+    X = normalize(df.iloc[:, 1:], norm="l2")
+    for k in k_range:
+        kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
+        labels = kmeans.fit_predict(X)
+
+        score = silhouette_score(X, labels)
+        scores.append({"k": k, "silhouette_score": score})
+
+    results = pd.DataFrame(scores)
+
+    # Plot results
+    plt.figure(figsize=(8, 5))
+    plt.plot(results["k"], results["silhouette_score"], marker="o")
+    plt.xlabel("Number of clusters (k)")
+    plt.ylabel("Average silhouette score")
+    plt.title("Silhouette score vs k")
+    plt.xticks(results["k"])
+    plt.grid()
+    plt.show()
+
+    return results
