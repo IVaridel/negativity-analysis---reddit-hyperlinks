@@ -238,6 +238,7 @@ const DATA = /*__DATA__*/null;
 const S = { view: "clusters", cluster: DATA.communities[0], display: "network", freq: "M",
             from: 0, to: 0, idx: 0, metric: "smooth", minLinks: 3, maxEdges: 120,
             whole: false, timer: null };
+Object.assign(S, DATA.start || {});   // optional opening state (story extracts); absent in V1-V3
 const SHARE_MAX = 0.4;
 const $ = id => document.getElementById(id);
 const cache = new Map();
@@ -410,6 +411,7 @@ function syncControls() {
   $("clusterbox").hidden = S.view !== "zoom";
   if ($("maxbox")) $("maxbox").hidden = S.display === "heatmap";
   $("cluster").value = S.cluster;
+  if ($("whole")) $("whole").checked = S.whole;
 }
 function stop() { if (S.timer) { clearInterval(S.timer); S.timer = null; $("play").textContent = "▶ Play"; } }
 function step(d) { S.idx = (S.idx + d + (S.to - S.from + 1)) % (S.to - S.from + 1); $("slider").value = S.idx; render(); }

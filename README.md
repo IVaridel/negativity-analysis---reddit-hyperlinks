@@ -6,7 +6,22 @@ Finally, an optional adding to our analysis woud be to try to fit an epidemiolog
 
 ## How to run
 
-The results are in [results.ipynb](results.ipynb) at the repository root; the helper functions are in [src/scripts/functions.py](src/scripts/functions.py).
+The full analysis is in [analysis_results.ipynb](analysis_results.ipynb) at the repository root (the earlier exploratory analysis of P2 is in [results.ipynb](results.ipynb)). The helper functions are in [src/scripts/functions.py](src/scripts/functions.py), the network dashboard code in [src/scripts/network_JNT.py](src/scripts/network_JNT.py) and the r/european before/after design in [src/scripts/cluster_event_analysis.py](src/scripts/cluster_event_analysis.py).
+
+Running `analysis_results.ipynb` also writes the assets of the data story (*Dorada the Explorer*, `website/`) to [results/](results/):
+
+| Folder | Story stop | Content |
+|---|---|---|
+| `results/0_base_camp/` | Base Camp | dataset numbers, word features of angry vs other posts |
+| `results/1_shouting_mountains/` | Shouting Mountains | Lorenz curve, Shouters vs Targets scatter, topical neighbourhoods heatmap |
+| `results/2_storm_valley/` | Storm Valley | pile-on storms: example, average storm, who joins, real vs shuffled |
+| `results/3_echo_caves/` | Echo Caves | passing it on, shouting back, staying angry, chain lengths (real vs shuffled) |
+| `results/4_moderators_tower/` | Moderators' Tower | before/after the r/publichealthwatch ban and r/european, where the anger went |
+| `results/5_convergence_crater/` | Convergence Crater | the 2016 US election (and Brexit) |
+| `results/6_celebration/` | Celebration | explorer charts ("Find your community", …) |
+| `results/network/` | all | 3-D network extracts per stop and small 2-D network snippets |
+
+Each chart is saved as an interactive Plotly `.html` (for the site), a `.png` and the `.csv`/`.json` behind it. `results/key_numbers.json` holds every number the story needs, and `results/story_index.csv` maps each asset to the story question and the notebook section it comes from.
 
 ```bash
 python -m venv .venv
@@ -14,7 +29,7 @@ python -m venv .venv
 pip install -r pip_requirements.txt
 # put soc-redditHyperlinks-body.tsv, soc-redditHyperlinks-title.tsv and
 # web-redditEmbeddings-subreddits.csv (from SNAP) in data/
-jupyter nbconvert --to notebook --execute --inplace results.ipynb   # or open it in Jupyter / VS Code
+jupyter nbconvert --to notebook --execute --inplace analysis_results.ipynb   # or open it in Jupyter / VS Code (about 1 h with N_ITER = 200)
 ```
 
 ## Research questions

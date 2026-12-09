@@ -352,20 +352,34 @@ def build_payload(links: pd.DataFrame, community: pd.Series, emb: pd.DataFrame, 
 
 
 def write_dashboard(payload: dict, out_dir, version: str = VERSION,
-                    template: Path = TEMPLATE) -> Path:
+                    template: Path = TEMPLATE, start: dict | None = None) -> Path:
     """Write results/network_JNT_3d_<version>.html (payload + template); returns the path.
 
     Only the latest version's code is kept; files of older versions are left untouched
     (frozen), so they can still be opened. The payload needs 3-D positions
     (add_3d_positions).
+    `start` optionally sets the opening state of the page (any key of the template's `S`,
+    e.g. {"view": "zoom", "cluster": "Politics (right)", "freq": "W"}); without it the page
+    opens as before (clusters view, monthly).
     """
     path = Path(out_dir) / f"network_JNT_3d_{version}.html"
     path.parent.mkdir(parents=True, exist_ok=True)
-    html = (template.read_text()
+    if start:
+        payload = {**payload, "start": start}
+    html = (template.read_text(encoding="utf-8")
             .replace("__VERSION__", version)
             .replace("/*__DATA__*/null", json.dumps(payload, separators=(",", ":"))))
-    path.write_text(html)
+    path.write_text(html, encoding="utf-8")
     return path
+
+
+def load_dashboard_data(path) -> dict:
+    """The payload (`const DATA = {...}`) embedded in a written dashboard, e.g.
+    results/network_JNT_3d_V3.html, so its views can be reused (view_edges, within_between)
+    without rebuilding them."""
+    html = Path(path).read_text(encoding="utf-8")
+    start = html.index("const DATA = ") + len("const DATA = ")
+    return json.JSONDecoder().raw_decode(html, start)[0]
 
 
 # --------------------------------------------------------------------------
