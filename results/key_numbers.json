@@ -25,8 +25,8 @@
     "median_negative_links_per_storm": 6.0,
     "median_communities_per_storm": 6.0,
     "storms_vs_shuffled": {
-      "global": 106.3,
-      "within month": 136.9
+      "global": 105.4,
+      "within month": 138.2
     },
     "biggest_storms_compared": 30,
     "overlap_real_pct": 5.6,
@@ -38,9 +38,9 @@
     "passing_it_on": "no",
     "shouting_back": "weak (7 days only, not robust)",
     "staying_negative": "no",
-    "shuffles": 200,
-    "passing_it_on_ratio_1d": 1.035,
-    "passing_it_on_ratio_before_1d": 1.03,
+    "shuffles": 1000,
+    "passing_it_on_ratio_1d": 1.036,
+    "passing_it_on_ratio_before_1d": 1.031,
     "shouting_back_within_7d_pct": 0.67,
     "pairs_ever_answered_pct": 9.1,
     "negative_after_negative_pct": 24.6,
@@ -150,6 +150,6 @@
     "generated_by": "src/scripts/story_figures.ipynb from the results of src/scripts/results.ipynb",
     "links": 531262,
     "communities": 2986,
-    "shuffles": 200
+    "shuffles": 1000
   }
 }

@@ -3128,9 +3128,9 @@ def verdict_rows(tab: pd.DataFrame, mech: str, variant: str, before: str | None 
 # Moderation: three hypotheses per ban, each with matched controls
 # --------------------------------------------------------------------------
 HYPOTHESES = {
-    "linked to it": "communities that linked to the banned community (negativity they send)",
-    "it linked to": "communities the banned community linked to (negativity they receive)",
-    "similar": "the 50 communities closest to it in user space (negativity they send)",
+    "reactors": "its reactors (negativity they send)",
+    "triggers": "its triggers (negativity they receive)",
+    "similar": "the 50 most similar communities (negativity they send)",
 }
 
 
@@ -3146,10 +3146,11 @@ def ban_hypotheses(links: pd.DataFrame, emb: pd.DataFrame, banned: str, ban_date
                    n_per_treated: int = 3, placebo_weeks: int = 6) -> dict:
     """Did negativity go down after a ban, for three groups of communities?
 
-    linked to it: subreddits with >= `min_links` links TO the banned subreddit(s) in the `weeks`
-                  weeks before; outcome = negative share of the links they send.
-    it linked to: subreddits with >= `min_links` links FROM the banned subreddit(s) in the `weeks`
-                  weeks before; outcome = negative share of the links they receive from others.
+    reactors:     subreddits with >= `min_links` links TO the banned subreddit(s) in the `weeks`
+                  weeks before (they react to it); outcome = negative share of the links they send.
+    triggers:     subreddits with >= `min_links` links FROM the banned subreddit(s) in the `weeks`
+                  weeks before (it reacts to them); outcome = negative share of the links they
+                  receive from others.
     similar:      the `k_similar` subreddits closest to the banned one in the embeddings (cosine),
                   with no link at all with it before the ban; outcome = negative share sent.
     Each group needs >= `min_active_weeks` active weeks (in the outcome's direction) before the ban.
@@ -3169,8 +3170,8 @@ def ban_hypotheses(links: pd.DataFrame, emb: pd.DataFrame, banned: str, ban_date
     sim = pd.Series(X @ X[e.index.get_loc(banned)], index=e.index).drop(list(removed), errors="ignore")
     sim = sim[sim.index.isin(active["sent"] - contact)]
     similar = set(sim.nlargest(k_similar).index)
-    groups = {"linked to it": (set(to_b.index[to_b >= min_links]) - removed, "sent"),
-              "it linked to": (set(from_b.index[from_b >= min_links]) - removed, "received"),
+    groups = {"reactors": (set(to_b.index[to_b >= min_links]) - removed, "sent"),
+              "triggers": (set(from_b.index[from_b >= min_links]) - removed, "received"),
               "similar": (similar, "sent")}
     out = {}
     for name, (subs, direction) in groups.items():
@@ -3382,7 +3383,7 @@ def story_ban_panels(res: dict, title: str = "", subtitle: str | None = None, ev
     comparison, with the weeks after the ban shaded."""
     import plotly.graph_objects as go
     from plotly.subplots import make_subplots
-    names = {"linked to it": "communities that linked to it", "it linked to": "communities it linked to<br>(anger they receive)",
+    names = {"reactors": "its reactors<br>(anger they send)", "triggers": "its triggers<br>(anger they receive)",
              "similar": "50 most similar communities"}
     heads = []
     for h, g in res["groups"].items():
