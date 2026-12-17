@@ -6,9 +6,9 @@ Finally, an optional adding to our analysis woud be to try to fit an epidemiolog
 
 ## How to run
 
-The full analysis is in [analysis_results.ipynb](analysis_results.ipynb) at the repository root (the earlier exploratory analysis of P2 is in [results.ipynb](results.ipynb)). The helper functions are in [src/scripts/functions.py](src/scripts/functions.py), the network dashboard code in [src/scripts/network_JNT.py](src/scripts/network_JNT.py) and the r/european before/after design in [src/scripts/cluster_event_analysis.py](src/scripts/cluster_event_analysis.py).
+The full analysis is in [src/scripts/analysis_results.ipynb](src/scripts/analysis_results.ipynb) (the earlier exploratory analysis of P2 is in [results.ipynb](results.ipynb)). The helper functions are in [src/scripts/functions.py](src/scripts/functions.py), the network dashboard code in [src/scripts/network_JNT.py](src/scripts/network_JNT.py) and the r/european before/after design in [src/scripts/cluster_event_analysis.py](src/scripts/cluster_event_analysis.py).
 
-Running `analysis_results.ipynb` also writes the assets of the data story (*Dorada the Explorer*, `website/`) to [results/](results/):
+Running `src/scripts/analysis_results.ipynb` also writes the assets of the data story (*Dorada the Explorer*, `website/`) to [results/](results/):
 
 | Folder | Story stop | Content |
 |---|---|---|
@@ -29,7 +29,7 @@ python -m venv .venv
 pip install -r pip_requirements.txt
 # put soc-redditHyperlinks-body.tsv, soc-redditHyperlinks-title.tsv and
 # web-redditEmbeddings-subreddits.csv (from SNAP) in data/
-jupyter nbconvert --to notebook --execute --inplace analysis_results.ipynb   # or open it in Jupyter / VS Code (about 1 h with N_ITER = 200)
+jupyter nbconvert --to notebook --execute --inplace src/scripts/analysis_results.ipynb   # or open it in Jupyter / VS Code (about 1 h with N_ITER = 200)
 ```
 
 ## Research questions

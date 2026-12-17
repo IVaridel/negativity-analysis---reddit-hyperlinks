@@ -1,13 +1,12 @@
 stop,asset,question,section,files
 0_base_camp,big_numbers,"Out of every 100 links, how many are negative? (extra)",0.1-0.2,big_numbers.json
-0_base_camp,word_features,Do the posts the program calls negative really sound angrier? (extra),0.6,"word_features.html, word_features.png, word_features.csv"
-0_base_camp,example_link,r/A writes an angry post about r/B. Where is the anger? (core),0.7,example_link.json
+0_base_camp,example_link,r/A writes an angry post about r/B. Where is the anger? (core),0.5,example_link.json
 1_shouting_mountains,lorenz_angry_links,What share of angry links comes from the loudest 1 %? (core),1.2,"lorenz_angry_links.html, lorenz_angry_links.png, lorenz_angry_links.csv"
-1_shouting_mountains,reactors_vs_triggers,Is [example community] a Reactor or a Trigger? (core) / Do Shouters and Targets go together? (extra),"1.3, 1.7","reactors_vs_triggers.html, reactors_vs_triggers.png, reactors_vs_triggers.csv"
+1_shouting_mountains,reactors_vs_triggers,Is [example community] a Reactor or a Trigger? (core) / Do Shouters and Targets go together? (extra),"1.3, 1.6","reactors_vs_triggers.html, reactors_vs_triggers.png, reactors_vs_triggers.csv"
 1_shouting_mountains,example_community,Is [example community] a Reactor or a Trigger? (core),1.3,example_community.json
-1_shouting_mountains,inside_vs_outside_clusters,Angrier inside or outside their own cluster? (extra),1.9,"inside_vs_outside_clusters.html, inside_vs_outside_clusters.png, inside_vs_outside_clusters.csv"
-1_shouting_mountains,cluster_heatmap,Which clusters are angriest at which? (extra),1.9,"cluster_heatmap.html, cluster_heatmap.png, cluster_heatmap.csv"
-1_shouting_mountains,trickster_counts_vs_shares,Trickster: big mountains just post more?,1.8,trickster_counts_vs_shares.json
+1_shouting_mountains,inside_vs_outside_clusters,Angrier inside or outside their own cluster? (extra),1.8,"inside_vs_outside_clusters.html, inside_vs_outside_clusters.png, inside_vs_outside_clusters.csv"
+1_shouting_mountains,cluster_heatmap,Which clusters are angriest at which? (extra),1.8,"cluster_heatmap.html, cluster_heatmap.png, cluster_heatmap.csv"
+1_shouting_mountains,trickster_counts_vs_shares,Trickster: big mountains just post more?,1.7,trickster_counts_vs_shares.json
 2_storm_valley,storm_example,What does a storm look like?,"2.2, 2.5","storm_example.html, storm_example.png, storm_example.csv"
 2_storm_valley,average_storm,How long does a typical storm last? (core),2.7,"average_storm.html, average_storm.png, average_storm.csv"
 2_storm_valley,who_joins_storms,Who joins the storms? (core),"2.3, 2.6","who_joins_storms.html, who_joins_storms.png, who_joins_storms.csv"
@@ -37,9 +36,9 @@ network,5_top_angry_political_links,Base Camp lesson: r/The_Donald angry at r/po
 6_celebration,explorer_reactors_vs_triggers,Explorer map: Shouting Mountains playground,1.3,"explorer_reactors_vs_triggers.html, explorer_reactors_vs_triggers.png"
 6_celebration,explorer_storms,Explorer map: Storm Valley playground,2.4,"explorer_storms.html, explorer_storms.png"
 6_celebration,explorer_election_timeline,Explorer map: Convergence Crater playground,5.2,"explorer_election_timeline.html, explorer_election_timeline.png"
-network,network_JNT_3d_story_1_shouting_mountains,3-D network extract (story_1_shouting_mountains),1.9,network_JNT_3d_story_1_shouting_mountains.html
-network,network_JNT_3d_story_4_moderators_tower,3-D network extract (story_4_moderators_tower),1.9,network_JNT_3d_story_4_moderators_tower.html
-network,network_JNT_3d_story_5_convergence_crater,3-D network extract (story_5_convergence_crater),1.9,network_JNT_3d_story_5_convergence_crater.html
+network,network_JNT_3d_story_1_shouting_mountains,3-D network extract (story_1_shouting_mountains),1.8,network_JNT_3d_story_1_shouting_mountains.html
+network,network_JNT_3d_story_4_moderators_tower,3-D network extract (story_4_moderators_tower),1.8,network_JNT_3d_story_4_moderators_tower.html
+network,network_JNT_3d_story_5_convergence_crater,3-D network extract (story_5_convergence_crater),1.8,network_JNT_3d_story_5_convergence_crater.html
 network,1_shouters_and_targets,Shouting Mountains: who is angry at whom,1.3,"1_shouters_and_targets.html, 1_shouters_and_targets.png, 1_shouters_and_targets.csv"
 network,2_biggest_storm,Storm Valley: who joined the biggest storm,2.5,"2_biggest_storm.html, 2_biggest_storm.png, 2_biggest_storm.csv"
 network,3_longest_chain,"Echo Caves: the longest chain, drawn",3.7,"3_longest_chain.html, 3_longest_chain.png, 3_longest_chain.csv"

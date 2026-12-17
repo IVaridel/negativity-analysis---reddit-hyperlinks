@@ -6,10 +6,5 @@
   "last_day": "2017-04-30",
   "pct_negative": 9.6,
   "pct_negative_title": 10.7,
-  "pct_negative_body": 7.3,
-  "Z_pct_negative_with_anger_or_swear": 68.8,
-  "W_pct_positive_with_anger_or_swear": 19.4,
-  "anger_words_ratio": 8.2,
-  "swear_words_ratio": 10.1,
-  "auc_negemo": 0.84
+  "pct_negative_body": 7.3
 }

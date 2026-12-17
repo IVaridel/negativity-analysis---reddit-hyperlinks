@@ -442,25 +442,12 @@ def activity_thresholds(links: pd.DataFrame, thresholds=1, direction: str = "out
     return pd.DataFrame(rows)
 
 
-
-
-
 def property_summary(props: pd.DataFrame) -> pd.DataFrame:
     """Per-feature mean, spread, range, zero share and skewness."""
     desc = props.describe().T[["mean", "std", "min", "50%", "max"]]
     desc["zero_share"] = (props == 0).mean()
     desc["skew"] = props.skew()
     return desc.round(3)
-
-
-def property_sentiment_gap(props: pd.DataFrame, sentiment: pd.Series, top: int = 15):
-    """Correlation of each feature with 'link is negative' (1/0)."""
-    is_neg = (sentiment == -1).astype(float).to_numpy()
-    with np.errstate(invalid="ignore", divide="ignore"):  # constant columns give NaN
-        corr = props.apply(lambda col: np.corrcoef(col.to_numpy(), is_neg)[0, 1])
-    corr = corr.rename("corr_with_negative").dropna()
-    return corr.reindex(corr.abs().sort_values(ascending=False).index).head(top).round(3)
-
 
 
 # --------------------------------------------------------------------------
@@ -1308,7 +1295,7 @@ def prepost_table(weekly: pd.DataFrame, by=()) -> pd.DataFrame:
 # ==========================================================================
 
 # --------------------------------------------------------------------------
-# Step 0: loading, text features and alternative negativity labels
+# Step 0: loading and text features
 # --------------------------------------------------------------------------
 DEFAULT_PROPERTIES = ("vader_neg", "vader_compound", "LIWC_Anger", "LIWC_Swear", "LIWC_Negemo")
 
@@ -1347,34 +1334,6 @@ def parse_properties(links: pd.DataFrame, names=DEFAULT_PROPERTIES, chunk: int =
         raise ValueError(f"parsed {len(out)} rows for {len(links)} links")
     out.index = links.index
     return out
-
-
-def alt_negative_flags(props: pd.DataFrame, vader_thr: float = -0.05) -> pd.DataFrame:
-    """Alternative 'negative link' labels from lexicon features of the source post:
-    vader (compound <= -0.05, the usual VADER cut-off), anger (any LIWC anger word),
-    swear (any LIWC swear word) and negemo (any LIWC negative-emotion word, if parsed)."""
-    flags = {"vader": props["vader_compound"] <= vader_thr,
-             "anger": props["LIWC_Anger"] > 0,
-             "swear": props["LIWC_Swear"] > 0}
-    if "LIWC_Negemo" in props:
-        flags["negemo"] = props["LIWC_Negemo"] > 0
-    return pd.DataFrame(flags, index=props.index)
-
-
-def label_validation(links: pd.DataFrame, props: pd.DataFrame) -> pd.DataFrame:
-    """Does the classifier label (LINK_SENTIMENT) agree with the lexicon features?
-    Per feature: mean for negative (-1) and non-negative (+1) links, share of links with a
-    value > 0, and the ROC-AUC of the feature as a score for the -1 label
-    (0.5 = no signal; < 0.5 = values are lower in -1 links)."""
-    from sklearn.metrics import roc_auc_score
-    y = links["LINK_SENTIMENT"].reindex(props.index).eq(-1).to_numpy()
-    rows = {}
-    for c in props.columns:
-        x = props[c].to_numpy(dtype=float)
-        rows[c] = {"mean, negative links": x[y].mean(), "mean, non-negative links": x[~y].mean(),
-                   "share > 0, negative": (x[y] > 0).mean(), "share > 0, non-negative": (x[~y] > 0).mean(),
-                   "AUC for the -1 label": roc_auc_score(y, x)}
-    return pd.DataFrame(rows).T.round(3)
 
 
 # --------------------------------------------------------------------------
@@ -1756,31 +1715,6 @@ def random_pair_baseline(emb: pd.DataFrame, links: pd.DataFrame, n: int = 200_00
     fake = pd.DataFrame({"links": 1, "neg": 0}, index=pd.MultiIndex.from_arrays([s, t]))
     d = pair_cosine_distance(fake, emb).to_numpy()
     return d[~np.isnan(d) & (s != t)]
-
-
-def compare_measures(links: pd.DataFrame, flags: pd.DataFrame, base_roles: pd.DataFrame,
-                     min_links: int = 50, **role_kw) -> pd.DataFrame:
-    """Robustness of the landscape to the negativity measure. For each alternative flag
-    (column of `flags`): its global rate, the Spearman correlation of the smoothed out- and
-    in-shares with those of the label-based profile (subreddits with >= `min_links` links in
-    that direction), and how much of the label-based reactor / trigger sets it recovers.
-    Roles are re-assigned with each measure's own global rate (`assign_roles`)."""
-    from scipy import stats
-    rows = {}
-    for name in flags.columns:
-        r = assign_roles(negativity_profile(links, neg=flags[name]), min_links=min_links, **role_kw)
-        row = {"global rate": r.attrs["global_rate"]}
-        for d in ("out", "in"):
-            keep = base_roles.index[base_roles[d] >= min_links]
-            row[f"spearman, {d}-share"] = stats.spearmanr(base_roles.loc[keep, f"neg_{d}_share_smooth"],
-                                                          r.loc[keep, f"neg_{d}_share_smooth"]).statistic
-        for role, members in [("reactor", ("reactor", "both")), ("trigger", ("trigger", "both"))]:
-            a = set(base_roles.index[base_roles["role"].isin(members)])
-            b = set(r.index[r["role"].isin(members)])
-            row[f"{role}s (label) also flagged"] = len(a & b) / len(a) if a else np.nan
-            row[f"{role}s flagged by this measure"] = len(b)
-        rows[name] = row
-    return pd.DataFrame(rows).T
 
 
 def plot_distance_by_sign(pairs: pd.DataFrame, baseline: np.ndarray | None = None, bins: int = 60, figsize=(9, 4)):
@@ -2417,7 +2351,7 @@ def largest_cascades(st: dict, forest: dict, ctx: dict, k: int = 5) -> pd.DataFr
 
 
 # ==========================================================================
-# Extended analyses (analysis_results.ipynb, sections 0-5)
+# Extended analyses (src/scripts/analysis_results.ipynb, sections 0-5)
 # --------------------------------------------------------------------------
 # Burst profiles, overlap and null model; displacement after a ban; the political
 # subreddit set. Everything takes the links table and returns tables, no files.
