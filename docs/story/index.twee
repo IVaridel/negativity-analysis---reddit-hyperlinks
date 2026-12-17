@@ -1,0 +1,673 @@
+:: StoryTitle
+index
+
+
+:: StoryData
+{
+  "ifid": "8D4C2A71-6F3B-4D8A-9E21-51A7C0B2D614",
+  "format": "SugarCube",
+  "format-version": "2.37.3",
+  "start": "Start",
+  "zoom": 1
+}
+
+
+:: "mountains","Shouting Mountains"\],\["storms","Stormy Waters"\],\["caves","Echo Caves"\],\["tower","Moderators' Tower" {"position":"900,525","size":"100,100"}
+
+
+
+:: BaseCamp {"position":"525,25","size":"100,100"}
+<<set $dor to "assets/images/dorADA_explaining.png">>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "When one Reddit community talks about another, it posts a link. The link has a source (where the post was written), a target (who it's about) and a mood: positive or negative." "r/A writes an negativity post about r/B. Where is the anger?">>
+<div class="choice-list">
+<<answer "In r/A, the community that wrote the post" "BaseCampR1" "yes">>
+<<answer "In r/B, the community being talked about" "BaseCampR1" "no">>
+</div>
+
+
+:: BaseCampEnd {"position":"775,25","size":"100,100"}
+<<vnscene $bg $dor "right" $swa "left">>
+<<vndialogue "Dorada" "Two words to remember: Reactors are communities that get negativity; Triggers are communities others get negativity about. We show statistics and community names only, never offensive posts." "Swadaders::Hehe, I'll be following you. Whenever you find something, I'll tell you it's just a coincidence!" "Dorada::Then we'll check every time. Ready?">>
+<div class="story-note"><b>Key finding:</b> Anger lives in the community that writes the post, not the one it's about.</div>
+<div class="choice-list"><<link "Open the map!">><<goto "Map">><</link>></div>
+
+
+:: BaseCampR1 {"position":"650,25","size":"100,100"}
+<<reveal "" "Where the anger lives" "The anger lives in r/A. r/A is reacting to something r/B did, and r/B may never even see the post." "BaseCampEnd" "Continue">>
+
+
+:: Caves {"position":"25,275","size":"100,100"}
+<<set $bg to "assets/images/cave.jpg">>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Here's the big question. When one community gets negativity, does that cause more anger?" "r/B posts an negativity link about r/C. In the following days, do other communities post negativity links about r/B more than usual?">>
+<div class="choice-list">
+<<answer "Yes: getting negativity makes r/B a target in turn" "CavesR1" "yes">>
+<<answer "No: no more than by chance" "CavesR1" "no">>
+</div>
+
+
+:: CavesEnd {"position":"525,275","size":"100,100"}
+<<set $done.caves to true>>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Swadaders" "Chains happen by accident all the time!" "Dorada::We shuffled the times of all links. If something happens much more in the real data than in the shuffled data, it's real." "Dorada::Passing it on: [REAL / TRICK]. Shouting back: [REAL / TRICK]. Staying negativity: [REAL / TRICK].">>
+<div class="story-note"><b>Key finding:</b> [One sentence summing up the three results.]</div>
+<div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
+
+
+:: CavesQ2 {"position":"275,275","size":"100,100"}
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "If A shouts at B, does B shout back?">>
+<div class="choice-list">
+<<answer "Yes" "CavesR2" "yes">>
+<<answer "No" "CavesR2" "no">>
+</div>
+
+
+:: CavesR1 {"position":"150,275","size":"100,100"}
+<<reveal "assets/charts/echo_caves/passing_it_on.html" "Passing it on: real vs shuffled" "Yes, anger is passed along like a ball: whoever shouts becomes the next one shouted at. However it does not last more than a few days" "CavesQ2" "Next question" "Time window: [7] days. Shuffles: [1000]. The shuffle keeps each community's number of links.">>
+
+
+:: CavesR2 {"position":"400,275","size":"100,100"}
+<<reveal "assets/charts/echo_caves/shouting_back.html" "Shouting back: real vs shuffled" "????" "CavesEnd" "Continue">>
+
+
+:: Celebration {"position":"900,400","size":"100,100"}
+<<set $bg to "assets/images/clearing.jpg">>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "We did it! So, how does negativity spread on Reddit? [One or two sentences answering it.]" "Swadaders::Bah! You checked everything… I'll get you next time!">>
+<div class="story-note">
+<b>Findings:</b> Anger lives in the writer's community. · A few loud Reactors produce most of it. · It comes in storms. · [Echo Caves result]. · Bans didn't calm anyone. · [Election result].<br>
+<b>Limits:</b> moods come from a classifier and can be wrong; chains are inferred from timing, not proven; most banned communities are missing and the data covers 2014–2017 only; the election is one case study.
+</div>
+<div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>><<link "Methods">><<goto "Methods">><</link>></div>
+
+
+:: Map {"position":"900,25","size":"100,100"}
+<<set $bg to "assets/images/clearing.jpg">>
+<<set $dor to "assets/images/dorADA_explaining.png">>
+<<vnscene $bg $dor "right">>
+<<vnmap "assets/images/madap.png">>
+<<vndialogue "Dorada" "Where next, explorer? Click a place on the map. The four stops can be done in any order, and the Convergence Waterfall opens once all four are done. Click Base Camp ⛺ any time to go back to the very beginning.">>
+<div class="choice-list"><<link "Methods">><<goto "Methods">><</link>></div>
+<div id="lockmsg" class="story-note"></div>
+
+
+:: Methods {"position":"1025,400","size":"100,100"}
+<<vnscene "assets/images/house.jpg" $dor "right">>
+<<vndialogue "Dorada" "Methods: data and cleaning, sentiment checks (VADER, LIWC), clusters, burst detection, the shuffle test, the before/after comparison and the election comparison group. [Link to repository and notebook.]">>
+<div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>><<unlockall>></div>
+
+
+:: Mountains {"position":"1025,25","size":"100,100"}
+<<set $bg to "assets/images/cliffs.jpg">>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Some communities are much louder than others. Let's find out who's doing the shouting!" "What share of all negativity links comes from the loudest 1% of communities?">>
+<div class="choice-list">
+<<answer "About 1%" "MountainsR1" "no">>
+<<answer "About 20%" "MountainsR1" "no">>
+<<answer "More than half" "MountainsR1" "yes">>
+</div>
+
+
+:: MountainsEnd {"position":"275,150","size":"100,100"}
+<<set $done.mountains to true>>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Swadaders" "The loud mountains are just big mountains. Big communities post more of everything!" "Dorada::Let's count the share of each community's links that are negativity instead. The same Reactors stay on top [confirm].">>
+<div class="story-note"><b>Key finding:</b> A few loud Reactors produce most of the anger.</div>
+<div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
+
+
+:: MountainsQ2 {"position":"25,150","size":"100,100"}
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Is [example community] a Reactor or a Trigger?">>
+<div class="choice-list">
+<<answer "A Reactor: it writes lots of negativity posts" "MountainsR2" "tbd">>
+<<answer "A Trigger: others are often negativity about it" "MountainsR2" "tbd">>
+</div>
+
+
+:: MountainsR1 {"position":"1150,25","size":"100,100"}
+<<reveal "assets/charts/shouting_mountains/lorenz_negativity_links.html" "Lorenz curve of negativity links" "The top 1% produce [Y]% of all negativity links." "MountainsQ2" "Next question" "Lorenz curve: how concentrated the negativity links are. [method and exact numbers]">>
+
+
+:: MountainsR2 {"position":"150,150","size":"100,100"}
+<<reveal "assets/charts/shouting_mountains/reactors_vs_triggers.html" "Reactors vs Triggers" "[Show the community highlighted on the scatter plot.]" "MountainsEnd" "Continue">>
+
+
+:: Start {"position":"400,25","size":"100,100"}
+<<set $bg to "assets/images/clearing.jpg">>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Hola, soy Dorada! Today, we're gonna explore the fantastic world of Reddit's negativity !" "Communities on Reddit keep getting negativity at each other. Where does the anger come from? Does it spread? Can anyone stop it?" "And what happens when a whole country gets negativity at once? Let's find out together. I'll ask, you guess, and the data decides!">>
+<div class="choice-list"><<link "Let's go!">><<goto "BaseCamp">><</link>></div>
+
+
+:: Storms {"position":"400,150","size":"100,100"}
+<<set $bg to "assets/images/storm.jpg">>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Sometimes lots of communities get negativity at the same target all at once. We call that a storm!" "Who joins the storms?">>
+<div class="choice-list">
+<<answer "Different communities every time" "StormsR1" "yes">>
+<<answer "The same few Reactors again and again" "StormsR1" "no">>
+</div>
+
+
+:: StormsEnd {"position":"1150,150","size":"100,100"}
+<<set $done.storms to true>>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Swadaders" "Storms? Random noise makes spikes too!" "Dorada::Let's shuffle the times of all links and look for storms again. Real storms are [much bigger and more frequent] than storms in the shuffled data.">>
+<div class="story-note"><b>Key finding:</b> Anger comes in storms, and the same Reactors show up in most of them.</div>
+<div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
+
+
+:: StormsQ2 {"position":"650,150","size":"100,100"}
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "How long does a typical storm last?">>
+<div class="choice-list">
+<<answer "About a day" "StormsR2" "yes">>
+<<answer "About a week" "StormsR2" "no">>
+<<answer "About a month" "StormsR2" "no">>
+</div>
+
+
+:: StormsQ3 {"position":"900,150","size":"100,100"}
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Do storms hit new targets each time, or the same ones again and again?">>
+<div class="choice-list">
+<<answer "New targets each time" "StormsR3" "no">>
+<<answer "Some targets are hit several times" "StormsR3" "yes">>
+</div>
+
+
+:: StormsR1 {"position":"525,150","size":"100,100"}
+<<reveal "assets/charts/stormy_waters/who_joins_storms.html" "Top storms and who joined them" "[Table of the top storms and the communities that joined each.]" "StormsQ2" "Next question">>
+
+
+:: StormsR2 {"position":"775,150","size":"100,100"}
+<<reveal "assets/charts/stormy_waters/average_storm_time.html" "Average storm, aligned at its peak" "[Show how fast the anger falls back to normal.]" "StormsQ3" "Next question">>
+
+
+:: StormsR3 {"position":"1025,150","size":"100,100"}
+<<reveal "assets/charts/stormy_waters/storms_per_target.html" "Number of storms per target" "[Most-hit targets labelled.]" "StormsEnd" "Continue">>
+
+
+:: StoryInit {"position":"150,25","size":"100,100"}
+<<set $done to {mountains:false, storms:false, caves:false, tower:false, waterfall:false}>>
+<<set $fb to "tbd">>
+<<set $bg to "">>
+<<set $dor to "assets/images/dorADA_jumping.png">>
+<<set $swa to "assets/images/swadaders.png">>
+<<if /unlock=all/.test(window.location.search)>><<set $done to {mountains:true, storms:true, caves:true, tower:true, waterfall:true}>><</if>>cf
+
+
+:: StoryInterface {"position":"25,25","size":"100,100"}
+<div id="vn-root">
+  <div id="vn-background"></div>
+  <div id="vn-chart"></div>
+  <img id="vn-villain" src="" alt="Swadaders">
+  <img id="vn-character" src="" alt="Character">
+  <a id="vn-map">🗺 Map</a>
+  <section id="vn-dialogue" aria-live="polite">
+    <div id="vn-speaker"></div>
+    <div id="vn-line"></div>
+    <div id="passages"></div>
+  </section>
+</div>
+
+
+:: Tower {"position":"650,275","size":"100,100"}
+<<set $bg to "assets/images/tower.jpg">>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Welcome to the Tower! Moderators can ban or silence a community. Does that calm things down?" "Most banned communities are missing from our data. PublicHealthWatch and r/european are the ones we can study." "After PublicHealthWatch was banned or r/european was silenced, what happened to the communities around it?">>
+<div class="choice-list">
+<<answer "They got calmer" "TowerR1" "no">>
+<<answer "Nothing changed" "TowerR1" "yes">>
+</div>
+
+
+:: TowerEnd {"position":"1150,275","size":"100,100"}
+<<set $done.tower to true>>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Swadaders" "One or two bans? That proves nothing!" "Dorada::You're right this time. It's a small sample, so we say what we saw and don't claim it's a rule.">>
+<div class="story-note"><b>Key finding:</b> Banning a target didn't calm anyone, because the anger comes from the Reactors.</div>
+<div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
+
+
+:: TowerQ2 {"position":"900,275","size":"100,100"}
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Why didn't the ban change anything? Think back to Base Camp…">>
+<div class="choice-list">
+<<answer "The ban was too small" "TowerR2" "no">>
+<<answer "The anger never lived in the banned community, so removing it doesn't calm the Reactors" "TowerR2" "yes">>
+</div>
+
+
+:: TowerR1 {"position":"775,275","size":"100,100"}
+<<reveal "assets/charts/moderators_tower/phw_before_after.html|assets/charts/moderators_tower/european_before_after.html" "PublicHealthWatch|r/european" "[Before/after line chart.]" "TowerQ2" "Next question">>
+
+
+:: TowerR2 {"position":"1025,275","size":"100,100"}
+<<reveal "assets/charts/moderators_tower/phw_where_did_the_anger_go.html" "Base Camp lesson" "Remember Base Camp: the anger lives in the community that writes the post!" "TowerEnd" "Continue">>
+
+
+:: Waterfall {"position":"25,400","size":"100,100"}
+<<set $bg to "assets/images/waterfall.jpg">>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "You've visited every stop. Now let's use everything at once on one huge real event: the 2016 US presidential election, from the primaries to the inauguration in January 2017." "Shouting Mountains lesson: how much of the election's political anger came from the 5 loudest political Reactors?">>
+<div class="choice-list">
+<<answer "About a quarter" "WaterfallR1" "yes">>
+<<answer "About half" "WaterfallR1" "no">>
+<<answer "Most of it" "WaterfallR1" "no">>
+</div>
+
+
+:: WaterfallEnd {"position":"775,400","size":"100,100"}
+<<set $done.waterfall to true>>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Swadaders" "Pfff! Everyone was negativity in 2016, the whole internet was. That's not spreading, that's just the year!" "Dorada::Then let's compare political communities with non-political ones over the same months, and with their own 2015. If political negativity rose [N] points more, the year alone doesn't explain it.">>
+<div class="story-note"><b>Key finding:</b> [Fill in from the results: loud Reactors / storms on debate and election nights / anger that does or doesn't pass along.]</div>
+<div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
+
+
+:: WaterfallQ2 {"position":"275,400","size":"100,100"}
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Stormy waters lesson: which moment set off the biggest storm?">>
+<div class="choice-list">
+<<answer "Iowa caucuses (01 February 2016)" "WaterfallR2" "no">>
+<<answer "Democratic convention (25 July 2016" "WaterfallR2" "yes">>
+<<answer "2nd presidential debate (09 October 2016)" "WaterfallR2" "no">>
+</div>
+
+
+:: WaterfallQ3 {"position":"525,400","size":"100,100"}
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada" "Echo Caves lesson: did anger pass along more easily during the election than in 2015?">>
+<div class="choice-list">
+<<answer "Yes, more chains than usual" "WaterfallR3" "tbd">>
+<<answer "No, about the same" "WaterfallR3" "tbd">>
+</div>
+
+
+:: WaterfallR1 {"position":"150,400","size":"100,100"}
+<<reveal "assets/charts/convergence_waterfalls/political_lorenz_mountains.html" "Lorenz curve: political vs whole dataset" "r/shitliberalssay, r/the_donald, r/publichealthwatch and 2 others" "WaterfallQ2" "Next question" "How the political group is built: [list, embedding neighbours, number of communities], plus the comparison group and the exact time windows.">>
+
+
+:: WaterfallR2 {"position":"400,400","size":"100,100"}
+<<reveal "assets/charts/convergence_waterfalls/election_storms.html" "Political negativity timeline with key dates" "[Storms highlighted on the key dates. Same Reactors as in Stormy waters?]" "WaterfallQ3" "Next question">>
+
+
+:: WaterfallR3 {"position":"650,400","size":"100,100"}
+<<reveal "assets/charts/convergence_waterfalls/echo_2015_vs_campaign.html" "Real vs shuffled: 2015 vs the campaign" "This is the strongest test of the whole story: if anger ever spreads, it should be here." "WaterfallEnd" "Continue">>
+
+
+:: Widgets [widget] {"position":"275,25","size":"100,100"}
+/* <<answer "text" "RevealPassage" "yes|no|tbd">> */
+<<widget "answer">><<capture _args>><<link _args[0]>><<set $fb to _args[2]>><<goto _args[1]>><</link>><</capture>><</widget>>
+
+/* <<reveal "chartFile" "Caption" "Explanation" "NextPassage" "Button label" "Optional ? details">> */
+<<widget "reveal">>
+<<vnscene $bg $dor "right">>
+<<vnchart _args[0] _args[1]>>
+<<set _f to setup.fb($fb)>>
+<<vndialogue "Dorada" _f _args[2]>>
+<<capture _args>><div class="choice-list"><<link _args[4]>><<goto _args[3]>><</link>></div>
+<<if _args[5]>><details><summary>?</summary><<print _args[5]>></details><</if>><</capture>>
+<</widget>>
+
+<<widget "unlockall">><<link "Unlock everything">><<set $done to {mountains:true, storms:true, caves:true, tower:true, waterfall:true}>><<goto "Map">><</link>><</widget>>
+
+
+:: StoryScript [script]
+setup.charSrc = "";
+
+/* Scene: background, character image, side ("left"/"right") */
+setup.setVNScene = function (bg, ch, side) {
+  $("#vn-background").css("background-image", bg ? 'url("' + bg + '")' : "");
+  $("#vn-chart").removeClass("visible mapmode multi").empty();;
+  $("#vn-villain").removeClass("visible dim");
+  var $r = $("#vn-root").removeClass("char-left char-right both");
+  var $c = $("#vn-character");
+  setup.charSrc = ch || "";
+  if (ch) {
+    $c.attr("src", ch).removeClass("side-left side-right")
+      .addClass(side === "left" ? "side-left" : "side-right").addClass("visible");
+    $r.addClass(side === "left" ? "char-left" : "char-right");
+  } else { $c.removeClass("visible"); }
+};
+
+/* Dialogue pages. A line can be "Speaker::text" to change speaker. */
+setup.vnPages = [];
+setup.vnIndex = 0;
+setup.vnSpeaker = "";
+
+/* Passages where Previous never appears */
+setup.noPreviousEver = ["Map"];
+/* Passages where Previous is hidden on the FIRST line only (first page of each place) */
+setup.noPreviousFirst = ["Start", "BaseCamp", "Mountains", "Storms", "Caves", "Tower", "Waterfall", "Celebration", "Methods"];
+setup.goBackToEnd = false;
+
+setup.canPrevious = function () {
+  var p = passage();
+  if (setup.noPreviousEver.indexOf(p) > -1) { return false; }
+  if (setup.vnIndex > 0) { return true; }
+  return setup.noPreviousFirst.indexOf(p) === -1 && State.length > 1;
+};
+
+setup.showVNPage = function () {
+  var last = setup.vnIndex >= setup.vnPages.length - 1;
+  var txt = String(setup.vnPages[setup.vnIndex] || "");
+  var sp = setup.vnSpeaker;
+  if (txt.indexOf("::") > -1) { sp = txt.split("::")[0]; txt = txt.slice(txt.indexOf("::") + 2); }
+  var isVil = function (n) { return n === "Swadaders" || n === "Trickster"; };
+  var tri = isVil(sp);
+ 
+
+  /* Has Swadaders spoken yet up to this line? (so going back hides him correctly) */
+  var seen = false;
+  for (var i = 0; i <= setup.vnIndex; i++) {
+    var p = String(setup.vnPages[i] || "");
+    var who = p.indexOf("::") > -1 ? p.split("::")[0] : setup.vnSpeaker;
+    if (isVil(who)) { seen = true; }
+  }
+
+  $("#vn-speaker").text(sp);
+  $("#vn-line").text(txt);
+  $("#vn-dialogue").toggleClass("trickster", tri).toggleClass("vn-paging", !last).scrollTop(0);
+  $("#vn-next").toggle(!last);
+  $("#vn-prev").toggle(setup.canPrevious());
+  $("#vn-villain").attr("src", "assets/images/swadaders.png").toggleClass("visible", seen).toggleClass("dim", !tri);
+  $("#vn-root").toggleClass("both", seen);
+  $("#vn-character").toggleClass("dim", tri);
+};
+
+setup.setVNDialogue = function (speaker, lines) {
+  if (!Array.isArray(lines) || !lines.length) { lines = [""]; }
+  setup.vnPages = lines; setup.vnIndex = 0; setup.vnSpeaker = speaker || "";
+  if (setup.goBackToEnd) { setup.vnIndex = lines.length - 1; setup.goBackToEnd = false; }
+  if (!$("#vn-next").length) {
+    $("#vn-line").after('<div class="vn-next-wrap"><button id="vn-prev" type="button">Previous</button><button id="vn-next" type="button">Next</button></div>');
+  }
+  setup.showVNPage();
+};
+
+setup.fb = function (f) {
+  return f === "yes" ? "You got it!" : f === "no" ? "Good guess! But look…" : "Let's see what the data says…";
+};
+
+Macro.add("vnscene", { handler: function () {
+  setup.setVNScene(this.args[0] || "", this.args[1] || "", this.args[2] || "right");
+}});
+Macro.add("vndialogue", { handler: function () {
+  setup.setVNDialogue(this.args[0] || "", this.args.slice(1));
+}});
+
+/* Scales a chart so it fits its panel exactly, with no scrollbars */
+setup.fitChart = function (frame) {
+  var cell = frame.parentNode, cw = cell.clientWidth, ch = cell.clientHeight - 30;
+  var w = 750, h = 400;
+  try {
+    var b = frame.contentDocument.body;
+    frame.contentDocument.documentElement.style.overflow = "hidden";
+    w = Math.max(1000, b.scrollWidth);
+    h = Math.min(Math.max(b.scrollHeight, b.offsetHeight) + 16, 1400);
+  } catch (e) {}   /* if the browser blocks reading the chart, assume 1000 x 700 */
+  var k = Math.min(cw / w, ch / h);
+  frame.style.width = w + "px";
+  frame.style.height = h + "px";
+  frame.style.transform = "translateX(" + Math.max(0, (cw - w * k) / 2) + "px) scale(" + k + ")";
+};
+
+Macro.add("vnchart", { handler: function () {
+  var files = String(this.args[0] || "").split("|").map(function (s) { return s.trim(); }).filter(Boolean);
+  var caps = String(this.args[1] || "").split("|");
+  if (!files.length) { files = [""]; }
+  var html = files.map(function (f, i) {
+    var c = (caps[i] || caps[0] || "").trim();
+    var isImg = /\.(png|jpe?g|svg|gif|webp)$/i.test(f);
+    var body = !f ? '<div class="chart-ph">[Chart placeholder: ' + c + ']</div>'
+      : isImg ? '<img src="' + f + '" alt="' + c + '" class="chart-img">'
+      : '<iframe src="' + f + '" title="' + c + '" scrolling="no" style="width:1000px;height:700px"></iframe>';
+    return '<div class="chart-cell">' + body + '<div class="chart-cap">' + c + '</div></div>';
+  }).join("");
+  $("#vn-chart").html(html).toggleClass("multi", files.length > 1).addClass("visible");
+  $("#vn-chart iframe").each(function () {
+    var fr = this;
+    $(fr).on("load", function () {
+      setup.fitChart(fr);
+      setTimeout(function () { setup.fitChart(fr); }, 500);
+    });
+  });
+}});
+
+$(document).on("click", "#vn-next", function () {
+  if (setup.vnIndex < setup.vnPages.length - 1) { setup.vnIndex++; setup.showVNPage(); }
+});
+$(document).on("click", "#vn-prev", function () {
+  if (setup.vnIndex > 0) {
+    setup.vnIndex--; setup.showVNPage();                 /* previous line in this passage */
+  } else if (State.length > 1) {
+    setup.goBackToEnd = true; Engine.backward();         /* previous passage, shown on its last line */
+  }
+});
+$(document).on("click", "#vn-map", function () { Engine.play("Map"); });
+$(document).on(":passagestart", function () {
+  $("#vn-dialogue").removeClass("vn-paging trickster");
+  $("#vn-next").hide();
+  $("#vn-prev").hide();
+});
+
+/* ===== MAP ===== */
+/* x and y are percentages of the map image (0 = left/top, 100 = right/bottom) */
+setup.mapStops = [
+  { id: "basecamp",  label: "⛺ Base Camp",          go: "Start",       x: 18, y: 23, hint: "Go back to the beginning" },
+  { id: "mountains", label: "Shouting Mountains",    go: "Mountains",   x: 57, y: 35 },
+  { id: "storms",    label: "Stormy Waters",         go: "Storms",      x: 18, y: 67 },
+  { id: "caves",     label: "Echo Caves",            go: "Caves",       x: 37, y: 60 },
+  { id: "tower",     label: "Moderators' Tower",     go: "Tower",       x: 76, y: 45 },
+  { id: "waterfall", label: "Convergence Waterfall", go: "Waterfall",   x: 76, y: 70 },
+  { id: "party",     label: "Celebration",           go: "Celebration", x: 80, y: 95 }
+];
+
+setup.mapRatio = 1.78;  /* width ÷ height of madap.png */
+
+Macro.add("vnmap", { handler: function () {
+  if (!$("#vn-chart").length) { $("#vn-root").append('<div id="vn-chart"></div>'); }
+  var d = State.variables.done;
+  var all = d.mountains && d.storms && d.caves && d.tower;
+  var wf = d.waterfall || d.Waterfall;
+  var img = this.args[0] || "";
+  var html = '<div class="map-wrap" style="--map-ratio:' + setup.mapRatio + '">' +
+    (img ? '<img class="map-img" src="' + img + '" alt="">' : "");
+  setup.mapStops.forEach(function (s) {
+    var locked = s.id === "waterfall" ? !all : s.id === "party" ? !wf : false;
+    var done = (s.id === "party" || s.id === "basecamp") ? false : s.id === "waterfall" ? wf : d[s.id];
+    html += '<button type="button" class="map-pin' + (locked ? " locked" : "") + (done ? " done" : "") +
+      '" style="left:' + s.x + '%;top:' + s.y + '%" data-go="' + s.go + '" data-id="' + s.id +
+      '" title="' + (s.hint || "") + '" data-locked="' + (locked ? 1 : 0) + '">' +
+      (locked ? "🔒 " : done ? "⭐ " : "") + s.label + '</button>';
+  });
+  $("#vn-chart").html(html + "</div>").addClass("visible mapmode");
+}});
+
+$(document).on("click", ".map-pin", function () {
+  var $p = $(this), d = State.variables.done;
+  if ($p.attr("data-locked") === "1") {
+    var names = { mountains: "Shouting Mountains", storms: "Stormy Waters", caves: "Echo Caves", tower: "Moderators' Tower" };
+    var missing = Object.keys(names).filter(function (k) { return !d[k]; }).map(function (k) { return names[k]; });
+    $("#lockmsg").text($p.attr("data-id") === "party"
+      ? "The celebration is locked! Finish the Convergence Waterfall first."
+      : "The Waterfall is locked! Visit " + missing.join(", ") + " first.");
+  } else {
+    Engine.play($p.attr("data-go"));
+  }
+});
+
+:: StoryStylesheet [stylesheet]
+:root{--bg:rgba(12,16,24,.9);--accent:#d8bd83;--space:26vw}
+html,body{margin:0;background:#171c25;color:#fff;overflow-x:hidden}
+#story{width:100%;max-width:none;margin:0;padding:0}
+#vn-root{position:relative;width:100%;min-height:100vh;min-height:100svh;overflow:hidden;background:linear-gradient(135deg,#34465a,#151c29)}
+#vn-background{position:absolute;inset:0;z-index:0;background-position:center;background-size:cover;background-repeat:no-repeat}
+#vn-background::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.05) 35%,rgba(0,0,0,.35))}
+
+/* Chart panel (reveals) */
+#vn-chart{display:none;position:absolute;z-index:4;top:3vh;left:50%;transform:translateX(-50%);width:min(52vw,900px);height:52vh;background:#fff;color:#222;border-radius:12px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+#vn-chart.visible{display:block}
+#vn-chart iframe{width:100%;height:calc(100% - 30px);border:0}
+.chart-ph{display:flex;align-items:center;justify-content:center;height:calc(100% - 30px);color:#666;text-align:center;padding:1rem}
+.chart-cap{height:30px;line-height:30px;padding:0 12px;font-size:.85rem;background:#eee}
+
+/* Character in front of the box */
+#vn-character{display:none;position:absolute;z-index:6;bottom:0;height:min(92vh,1050px);max-width:40vw;object-fit:contain;object-position:bottom;pointer-events:none;filter:drop-shadow(0 8px 20px rgba(0,0,0,.3))}
+#vn-character.visible{display:block}
+#vn-character.side-left{left:2.5%}
+#vn-character.side-right{right:2.5%}
+
+/* Fixed-size dialogue box */
+#vn-dialogue{position:absolute;z-index:5;left:50%;bottom:clamp(12px,3vh,34px);transform:translateX(-50%);width:min(calc(100% - 32px),1000px);height:34vh;min-height:180px;overflow-y:auto;box-sizing:border-box;padding:20px 24px 18px;background:var(--bg);border:1px solid rgba(255,255,255,.26);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.35);backdrop-filter:blur(8px)}
+#vn-root.char-left #vn-dialogue{padding-left:var(--space)}
+#vn-root.char-right #vn-dialogue{padding-right:var(--space)}
+#vn-speaker{margin:0 0 8px;color:var(--accent);font-size:1.05rem;font-weight:700}
+#vn-dialogue.trickster #vn-speaker{color:#e58a8a}
+#vn-line{line-height:1.55;font-size:1.05rem}
+#passages{margin-top:14px;line-height:1.5}
+#vn-dialogue.vn-paging #passages{display:none}
+
+.choice-list{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.choice-list a,#vn-next,#vn-map{display:inline-block;padding:9px 14px;border:1px solid rgba(255,255,255,.45);border-radius:8px;color:#fff;background:rgba(255,255,255,.1);text-decoration:none;cursor:pointer;font-size:1rem}
+.choice-list a:hover,#vn-next:hover,#vn-map:hover{border-color:var(--accent);background:rgba(255,255,255,.2);text-decoration:none}
+.vn-next-wrap{text-align:right}
+#vn-next{margin-top:12px;border-color:var(--accent)}
+#vn-map{position:fixed;top:12px;right:14px;z-index:20;padding:6px 12px;background:rgba(12,16,24,.8)}
+.story-note{margin-top:12px;padding:9px 12px;border-left:3px solid var(--accent);background:rgba(255,255,255,.08)}
+.story-note:empty{display:none}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--accent);font-weight:700}
+
+@media (max-width:700px){
+  :root{--space:34vw}
+  #vn-character{height:min(48vh,480px);max-width:40vw}
+  #vn-chart{width:94vw;height:40vh}
+  #vn-dialogue{height:36vh;bottom:8px;width:calc(100% - 16px);padding:14px 15px 13px}
+  #vn-root.char-left #vn-dialogue{padding-left:var(--space)}
+  #vn-root.char-right #vn-dialogue{padding-right:var(--space)}
+}
+#vn-villain{display:none;position:absolute;z-index:6;bottom:0;left:2.5%;height:min(92vh,1050px);max-width:40vw;object-fit:contain;object-position:bottom;pointer-events:none;filter:drop-shadow(0 8px 20px rgba(0,0,0,.3));transition:filter .25s}
+#vn-villain.visible{display:block}
+#vn-character{transition:filter .25s}
+#vn-character.dim,#vn-villain.dim{filter:brightness(.6) drop-shadow(0 8px 20px rgba(0,0,0,.3))}
+#vn-root.both{--space:22vw}
+#vn-root.both #vn-character,#vn-root.both #vn-villain{max-width:24vw}
+#vn-root.both #vn-dialogue{width:min(calc(100% - 32px),1300px);padding-left:var(--space);padding-right:var(--space)}
+@media (max-width:700px){
+  #vn-villain{height:min(48vh,480px);max-width:40vw}
+  #vn-root.both{--space:26vw}
+  #vn-root.both #vn-character,#vn-root.both #vn-villain{max-width:28vw;height:min(40vh,400px)}
+}
+
+/* Remove the blank gaps created by line breaks in passages */
+#passages .passage > br,
+.choice-list br {
+  display: none;
+}
+#passages .passage {
+  margin: 0;
+  padding: 0;
+}
+/* Map image with clickable pins */
+#vn-chart.mapmode{width:min(56vw,900px);height:auto;background:transparent;box-shadow:none;overflow:visible}
+.map-wrap{position:relative;margin:0 auto;width:min(100%,calc(56vh * var(--map-ratio,1.78)));aspect-ratio:var(--map-ratio,1.78);background:rgba(255,255,255,.18);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.map-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px}
+.map-pin{position:absolute;transform:translate(-50%,-50%);padding:6px 11px;border:1px solid var(--accent);border-radius:20px;background:rgba(12,16,24,.88);color:#fff;font-size:.9rem;white-space:nowrap;cursor:pointer}
+.map-pin:hover{background:var(--accent);color:#111}
+.map-pin.done{border-color:#7fd18b}
+.map-pin.locked{opacity:.65;cursor:not-allowed}
+@media (max-width:700px){
+  #vn-chart.mapmode{width:94vw}
+  .map-wrap{width:min(100%,calc(42vh * var(--map-ratio,1.78)))}
+  .map-pin{font-size:.72rem;padding:4px 7px}
+}
+#vn-chart{display:none;position:absolute;z-index:4;top:3vh;left:50%;transform:translateX(-50%);width:min(52vw,900px);height:52vh;background:#fff;color:#222;border-radius:12px;overflow:hidden}
+#vn-chart.visible{display:block}
+#vn-chart.mapmode{width:min(56vw,900px);height:auto;background:transparent;box-shadow:none;overflow:visible}
+.chart-ph{display:flex;align-items:center;justify-content:center;height:40vh;color:#666;text-align:center;padding:1rem}
+/* One chart cell, or two charts side by side */
+.chart-cell{position:relative;height:100%;background:#fff;border-radius:12px;overflow:hidden}
+.chart-img{display:block;width:100%;height:calc(100% - 30px);object-fit:contain;background:#fff}
+#vn-chart.visible.multi{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(64vw,1000px);background:transparent;box-shadow:none;overflow:visible}
+@media (max-width:700px){
+  #vn-chart.visible.multi{grid-template-columns:1fr;grid-auto-rows:100%;width:94vw;overflow-y:auto}
+}
+
+/* Chart panel + map */
+#vn-chart{display:none;position:absolute;z-index:4;top:3vh;left:50%;transform:translateX(-50%);width:min(52vw,900px);height:52vh;background:#fff;color:#222;border-radius:12px;overflow:hidden}
+#vn-chart.visible{display:block}
+#vn-chart.mapmode{width:min(56vw,900px);height:auto;background:transparent;box-shadow:none;overflow:visible}
+.map-wrap{position:relative;margin:0 auto;width:min(100%,calc(56vh * var(--map-ratio,1.78)));aspect-ratio:var(--map-ratio,1.78);background:rgba(255,255,255,.18);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.map-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px}
+.map-pin{position:absolute;transform:translate(-50%,-50%);padding:6px 11px;border:1px solid var(--accent);border-radius:20px;background:rgba(12,16,24,.88);color:#fff;font-size:.9rem;white-space:nowrap;cursor:pointer}
+.map-pin:hover{background:var(--accent);color:#111}
+.map-pin.done{border-color:#7fd18b}
+.map-pin.locked{opacity:.65;cursor:not-allowed}
+@media (max-width:700px){
+  #vn-chart.mapmode{width:94vw}
+  .map-wrap{width:min(100%,calc(42vh * var(--map-ratio,1.78)))}
+  .map-pin{font-size:.72rem;padding:4px 7px}
+}
+
+/* ===== Bigger chart panel, automatic fit, smaller characters ===== */
+#vn-chart { width: min(60vw, 1100px); height: 58vh; }
+#vn-chart.visible.multi { width: min(72vw, 1250px); height: 58vh; }
+
+#vn-chart iframe {
+  position: absolute; top: 0; left: 0;
+  border: 0; max-width: none;
+  transform-origin: 0 0;
+}
+.chart-cap { position: absolute; left: 0; right: 0; bottom: 0; }
+
+/* Characters shrink when a chart or the map is on screen */
+#vn-root:has(#vn-chart.visible) #vn-character,
+#vn-root:has(#vn-chart.visible) #vn-villain {
+  height: min(60vh, 680px);
+  max-width: 20vw;
+}
+#vn-root:has(#vn-chart.multi) #vn-character,
+#vn-root:has(#vn-chart.multi) #vn-villain {
+  height: min(48vh, 520px);
+  max-width: 14vw;
+}
+
+@media (max-width: 700px) {
+  #vn-chart, #vn-chart.visible.multi { width: 94vw; height: 40vh; }
+  #vn-root:has(#vn-chart.visible) #vn-character,
+  #vn-root:has(#vn-chart.visible) #vn-villain {
+    height: min(32vh, 320px);
+    max-width: 28vw;
+  }
+}
+
+/* Two charts side by side: a bit smaller still */
+#vn-chart.multi { --chart-zoom: 0.65; }
+
+/* Characters shrink when a chart or the map is on screen */
+#vn-root:has(#vn-chart.visible) #vn-character,
+#vn-root:has(#vn-chart.visible) #vn-villain {
+  height: min(62vh, 700px);
+  max-width: 24vw;
+}
+
+@media (max-width: 700px) {
+  #vn-chart { width: 94vw; height: 38vh; }
+  #vn-root:has(#vn-chart.visible) #vn-character,
+  #vn-root:has(#vn-chart.visible) #vn-villain {
+    height: min(34vh, 340px);
+    max-width: 30vw;
+  }
+}
+
+/* Previous / Next buttons */
+.vn-next-wrap{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;text-align:left}
+#vn-next{margin-top:0;margin-left:auto}
+#vn-prev{display:inline-block;margin-top:0;padding:9px 14px;border:1px solid rgba(255,255,255,.45);border-radius:8px;color:#fff;background:rgba(255,255,255,.1);cursor:pointer;font-size:1rem}
+#vn-prev:hover{border-color:var(--accent);background:rgba(255,255,255,.2)}

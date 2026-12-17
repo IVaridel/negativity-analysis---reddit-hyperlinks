@@ -1,0 +1,10 @@
+{
+  "episodes": 20.0,
+  "mean sources per episode": 21.15,
+  "mean pairwise Jaccard": 0.0327,
+  "null mean Jaccard": 0.0667,
+  "null 97.5% Jaccard": 0.08,
+  "share of pairs sharing >= 1 source": 0.6211,
+  "null share of pairs sharing": 0.9567,
+  "p (Jaccard)": 1.0
+}

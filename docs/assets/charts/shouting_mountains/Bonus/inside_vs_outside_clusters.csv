@@ -1,0 +1,8 @@
+,0
+within: links,160046.0
+within: negative share,0.0767091961061195
+between: links,371195.0
+between: negative share,0.1423510553752071
+difference (between - within),0.0656418592690876
+95% CI low,0.04537016295942882
+95% CI high,0.08675906439859397
