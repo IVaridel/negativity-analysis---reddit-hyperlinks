@@ -1,127 +1,117 @@
 {
-  "base_camp": {
-    "links": 858488,
-    "posts": 831014,
-    "communities": 67180,
-    "first_day": "2013-12-31",
-    "last_day": "2017-04-30",
-    "pct_negative": 9.6,
-    "pct_negative_title": 10.7,
-    "pct_negative_body": 7.3
-  },
   "shouting_mountains": {
-    "Y_top1pct_share_of_angry_links": 76.9,
-    "top1pct_share_of_all_links": 49.3,
-    "communities_holding_half_of_angry_links": 67,
-    "senders_ever_angry_pct": 15.6,
-    "example_community": "news",
-    "example_role": "Target",
-    "example_writes_pct": 2.8,
-    "example_receives_pct": 21.1,
-    "r_spearman_out_vs_in": 0.63,
-    "corners": {
-      "Shouter": {
-        "communities": 206,
-        "examples": [
-          "askreddit",
-          "writingprompts"
-        ]
-      },
-      "Target": {
-        "communities": 202,
-        "examples": [
-          "worldnews",
-          "shitredditsays"
-        ]
-      },
-      "Feuder": {
-        "communities": 99,
-        "examples": [
-          "subredditdrama",
-          "bestof"
-        ]
-      },
-      "Calm": {
-        "communities": 2618,
-        "examples": [
-          "iama",
-          "pics"
-        ]
-      }
+    "communities": 2951,
+    "top1pct_communities": 30,
+    "top1pct_share_of_negative_links": 47.4,
+    "top1pct_share_of_all_links": 27.3,
+    "communities_writing_half_of_negative_links": 36,
+    "senders_ever_negative_pct": 76.4,
+    "example": "the_donald",
+    "example_role": "Shouter",
+    "example_writes_pct": 19.7,
+    "example_receives_pct": 16.9,
+    "roles": {
+      "Shouter": 112,
+      "Target": 121,
+      "Feuder": 41,
+      "Calm": 1122
     },
-    "within_cluster_pct_negative": 7.7,
-    "between_cluster_pct_negative": 14.2,
-    "k_clusters": 25,
-    "n_communities_after_merge": 17,
-    "trickster_top20_overlap_count_vs_share": 1,
-    "trickster_top100_by_count_reactor_or_both_pct": 82.0
+    "rank_correlation_count_vs_share": 0.91
   },
   "storm_valley": {
-    "storms_total": 284,
-    "single_attacker_bursts": 15,
-    "median_angry_links_per_storm": 6.0,
-    "median_sources_per_storm": 6.0,
-    "median_half_life_days": 1.0,
-    "peak_day_share_pct": 40.0,
-    "reactor_share_of_storm_links_pct": 61.2,
-    "subredditdrama_storms": 36,
-    "sources_in_3plus_storms": 13,
-    "targets_hit_more_than_once": 67,
-    "real_storms": 299,
-    "shuffled_storms_global": 124.0,
-    "shuffled_storms_within_month": 171.4,
-    "biggest_storm": {
-      "target": "funny",
-      "peak_day": "2014-08-07",
-      "angry_links": 41,
-      "sources": 33
-    }
+    "storms": 223,
+    "mean_duration_days": 5.4,
+    "mean_half_life_days": 1.2,
+    "median_negative_links_per_storm": 6.0,
+    "median_communities_per_storm": 6.0,
+    "storms_vs_shuffled": {
+      "global": 106.3,
+      "within month": 136.9
+    },
+    "biggest_storms_compared": 30,
+    "overlap_real_pct": 5.6,
+    "overlap_shuffled_pct": 8.0,
+    "targets_hit_more_than_once": 53,
+    "share_of_storms_on_them_pct": 64.1
   },
   "echo_caves": {
     "passing_it_on": "no",
-    "shouting_back": "no",
-    "staying_angry": "no",
-    "window_days": 7,
-    "n_shuffles": 200,
-    "null_models": "labels shuffled within each (source, month); times redrawn within each (source, month)",
-    "passing_it_on_ratio_1d": 1.038,
-    "passing_it_on_ratio_before_1d": 1.029,
-    "shouting_back_within_7d_pct": 0.58,
-    "shouting_back_ratio_1d": 1.226,
-    "shouting_back_ratio_before_1d": 1.23,
-    "pairs_ever_returned_pct": 6.7,
-    "staying_angry_raw_pct_after_angry": 23.3,
-    "staying_angry_raw_pct_after_friendly": 12.4,
-    "staying_angry_ratio_to_null_7d": 1.004,
-    "chains_2_links_pct_7d": 82.0,
-    "longest_chain_links": 7
+    "shouting_back": "weak (7 days only, not robust)",
+    "staying_negative": "no",
+    "shuffles": 200,
+    "passing_it_on_ratio_1d": 1.035,
+    "passing_it_on_ratio_before_1d": 1.03,
+    "shouting_back_within_7d_pct": 0.67,
+    "pairs_ever_answered_pct": 9.1,
+    "negative_after_negative_pct": 24.6,
+    "negative_after_calm_pct": 15.0
   },
   "moderators_tower": {
-    "phw_ban_date": "2016-10-01",
-    "phw_date_note": "inferred from the data (last link 2016-09-30); the story plan's 'June 2015' is the FatPeopleHate wave, absent from the data",
-    "phw_exposed": 77,
-    "phw_controls": 170,
-    "phw_did_points": 0.18,
-    "phw_did_ci_points": [
-      -1.79,
-      2.16
-    ],
-    "phw_own_negative_share_pct": 52.5,
-    "phw_attackers": 7,
-    "phw_attackers_neg_before": 224,
-    "phw_attackers_neg_after": 173,
-    "phw_attackers_share_before_pct": 29.2,
-    "phw_attackers_share_after_pct": 31.9,
-    "european_event_date": "2016-03-01",
-    "european_did_12w_points": -2.31,
-    "european_did_12w_ci_points": [
-      -6.26,
-      1.64
-    ],
-    "fph_wave_in_data": false
+    "publichealthwatch": {
+      "linked to it": {
+        "studied": 23,
+        "comparison": 35,
+        "change_points": 0.91,
+        "range_points": [
+          -2.48,
+          4.3
+        ]
+      },
+      "it linked to": {
+        "studied": 109,
+        "comparison": 174,
+        "change_points": 1.71,
+        "range_points": [
+          0.36,
+          3.05
+        ]
+      },
+      "similar": {
+        "studied": 50,
+        "comparison": 119,
+        "change_points": 0.6,
+        "range_points": [
+          -2.59,
+          3.79
+        ]
+      }
+    },
+    "european": {
+      "linked to it": {
+        "studied": 64,
+        "comparison": 118,
+        "change_points": -0.11,
+        "range_points": [
+          -1.95,
+          1.74
+        ]
+      },
+      "it linked to": {
+        "studied": 48,
+        "comparison": 105,
+        "change_points": 1.27,
+        "range_points": [
+          -0.74,
+          3.28
+        ]
+      },
+      "similar": {
+        "studied": 50,
+        "comparison": 106,
+        "change_points": 3.56,
+        "range_points": [
+          -0.94,
+          8.06
+        ]
+      }
+    },
+    "dates": {
+      "publichealthwatch": "2016-10-01",
+      "european": "2016-03-01"
+    }
   },
   "convergence_crater": {
-    "political_communities": 319,
+    "political_communities": 316,
     "reference_year": [
       "2015-02-01",
       "2016-01-31"
@@ -130,139 +120,36 @@
       "2016-02-01",
       "2017-01-31"
     ],
-    "political_pct_negative_reference": 17.0,
-    "political_pct_negative_campaign": 16.8,
-    "other_pct_negative_reference": 8.7,
-    "other_pct_negative_campaign": 8.7,
-    "N_extra_rise_points_political_vs_other": -0.18,
-    "did_matched_points": -0.14,
-    "did_matched_ci_points": [
-      -1.29,
-      1.01
+    "political_pct_negative_2015": 17.9,
+    "political_pct_negative_campaign": 17.4,
+    "other_pct_negative_2015": 11.2,
+    "other_pct_negative_campaign": 11.4,
+    "matched_change_points": -0.09,
+    "matched_range_points": [
+      -1.27,
+      1.09
     ],
-    "top5_political_reactors": [
+    "top5": [
       "shitliberalssay",
       "the_donald",
-      "publichealthwatch",
       "srssucks",
-      "shitstatistssay"
+      "shitstatistssay",
+      "publichealthwatch"
     ],
-    "top5_share_of_political_anger_pct": 28.7,
-    "top5_share_of_political_links_pct": 19.3,
-    "political_storms_campaign": 27,
-    "biggest_storm_near_key_date": "Super Tuesday",
-    "storms_near_key_dates": [
-      {
-        "event": "Iowa caucuses",
-        "date": "2016-02-01",
-        "political pile-ons within 7 days": 0,
-        "largest: target": NaN,
-        "largest: excess": NaN
-      },
-      {
-        "event": "Super Tuesday",
-        "date": "2016-03-01",
-        "political pile-ons within 7 days": 3,
-        "largest: target": "mhoc",
-        "largest: excess": 9.625
-      },
-      {
-        "event": "Trump presumptive nominee",
-        "date": "2016-05-03",
-        "political pile-ons within 7 days": 0,
-        "largest: target": NaN,
-        "largest: excess": NaN
-      },
-      {
-        "event": "Republican convention",
-        "date": "2016-07-18",
-        "political pile-ons within 7 days": 1,
-        "largest: target": "sandersforpresident",
-        "largest: excess": 4.875
-      },
-      {
-        "event": "Democratic convention",
-        "date": "2016-07-25",
-        "political pile-ons within 7 days": 1,
-        "largest: target": "sandersforpresident",
-        "largest: excess": 4.875
-      },
-      {
-        "event": "1st debate",
-        "date": "2016-09-26",
-        "political pile-ons within 7 days": 0,
-        "largest: target": NaN,
-        "largest: excess": NaN
-      },
-      {
-        "event": "2nd debate",
-        "date": "2016-10-09",
-        "political pile-ons within 7 days": 1,
-        "largest: target": "futurology",
-        "largest: excess": 5.375
-      },
-      {
-        "event": "3rd debate",
-        "date": "2016-10-19",
-        "political pile-ons within 7 days": 1,
-        "largest: target": "wikileaks",
-        "largest: excess": 9.625
-      },
-      {
-        "event": "Election day",
-        "date": "2016-11-08",
-        "political pile-ons within 7 days": 0,
-        "largest: target": NaN,
-        "largest: excess": NaN
-      },
-      {
-        "event": "Inauguration",
-        "date": "2017-01-20",
-        "political pile-ons within 7 days": 0,
-        "largest: target": NaN,
-        "largest: excess": NaN
-      }
-    ],
-    "echo_ratio_1d": [
-      {
-        "period": "reference year",
-        "mechanism": "carry-over",
-        "ratio": 0.969
-      },
-      {
-        "period": "reference year",
-        "mechanism": "chaining",
-        "ratio": 1.025
-      },
-      {
-        "period": "reference year",
-        "mechanism": "retaliation",
-        "ratio": 0.61
-      },
-      {
-        "period": "campaign year",
-        "mechanism": "carry-over",
-        "ratio": 1.048
-      },
-      {
-        "period": "campaign year",
-        "mechanism": "chaining",
-        "ratio": 0.983
-      },
-      {
-        "period": "campaign year",
-        "mechanism": "retaliation",
-        "ratio": 1.354
-      }
-    ],
-    "pizzagate_in_data": false,
-    "altright_attackers": 14,
-    "brexit_change_points_uk": -1.26,
-    "brexit_change_points_other": 0.5
+    "top5_share_of_communities_pct": 1.6,
+    "top5_share_of_negative_links_pct": 29.2,
+    "top5_share_of_links_pct": 20.3,
+    "political_storms_campaign": 21,
+    "biggest_storm": {
+      "target": "the_donald",
+      "peak_day": "2016-11-23",
+      "communities": 21
+    }
   },
   "meta": {
-    "generated_by": "src/scripts/analysis_results.ipynb, Appendix A",
-    "n_shuffles": 200,
-    "note": "Each value fills a [placeholder] of the Dorada the Explorer essentials plan v2; see results/story_index.csv for the question each asset answers."
+    "generated_by": "src/scripts/story_figures.ipynb from the results of src/scripts/results.ipynb",
+    "links": 531262,
+    "communities": 2986,
+    "shuffles": 200
   }
 }
