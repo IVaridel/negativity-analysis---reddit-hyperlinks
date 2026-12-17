@@ -11,6 +11,7 @@ statsmodels==0.15.0
 umap-learn==0.6.0
 datashader==0.19.1
 plotly==7.1.0
+kaleido==1.5.2
 pyvis==0.3.2
 dask==2026.8.0
 scikit-image==0.26.0
