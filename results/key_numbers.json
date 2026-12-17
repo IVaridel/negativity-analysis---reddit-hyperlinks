@@ -1,0 +1,155 @@
+{
+  "shouting_mountains": {
+    "communities": 2951,
+    "top1pct_communities": 30,
+    "top1pct_share_of_negative_links": 47.4,
+    "top1pct_share_of_all_links": 27.3,
+    "communities_writing_half_of_negative_links": 36,
+    "senders_ever_negative_pct": 76.4,
+    "example": "the_donald",
+    "example_role": "Shouter",
+    "example_writes_pct": 19.7,
+    "example_receives_pct": 16.9,
+    "roles": {
+      "Shouter": 112,
+      "Target": 121,
+      "Feuder": 41,
+      "Calm": 1122
+    },
+    "rank_correlation_count_vs_share": 0.91
+  },
+  "storm_valley": {
+    "storms": 223,
+    "mean_duration_days": 5.4,
+    "mean_half_life_days": 1.2,
+    "median_negative_links_per_storm": 6.0,
+    "median_communities_per_storm": 6.0,
+    "storms_vs_shuffled": {
+      "global": 106.3,
+      "within month": 136.9
+    },
+    "biggest_storms_compared": 30,
+    "overlap_real_pct": 5.6,
+    "overlap_shuffled_pct": 8.0,
+    "targets_hit_more_than_once": 53,
+    "share_of_storms_on_them_pct": 64.1
+  },
+  "echo_caves": {
+    "passing_it_on": "no",
+    "shouting_back": "weak (7 days only, not robust)",
+    "staying_negative": "no",
+    "shuffles": 200,
+    "passing_it_on_ratio_1d": 1.035,
+    "passing_it_on_ratio_before_1d": 1.03,
+    "shouting_back_within_7d_pct": 0.67,
+    "pairs_ever_answered_pct": 9.1,
+    "negative_after_negative_pct": 24.6,
+    "negative_after_calm_pct": 15.0
+  },
+  "moderators_tower": {
+    "publichealthwatch": {
+      "linked to it": {
+        "studied": 23,
+        "comparison": 35,
+        "change_points": 0.91,
+        "range_points": [
+          -2.48,
+          4.3
+        ]
+      },
+      "it linked to": {
+        "studied": 109,
+        "comparison": 174,
+        "change_points": 1.71,
+        "range_points": [
+          0.36,
+          3.05
+        ]
+      },
+      "similar": {
+        "studied": 50,
+        "comparison": 119,
+        "change_points": 0.6,
+        "range_points": [
+          -2.59,
+          3.79
+        ]
+      }
+    },
+    "european": {
+      "linked to it": {
+        "studied": 64,
+        "comparison": 118,
+        "change_points": -0.11,
+        "range_points": [
+          -1.95,
+          1.74
+        ]
+      },
+      "it linked to": {
+        "studied": 48,
+        "comparison": 105,
+        "change_points": 1.27,
+        "range_points": [
+          -0.74,
+          3.28
+        ]
+      },
+      "similar": {
+        "studied": 50,
+        "comparison": 106,
+        "change_points": 3.56,
+        "range_points": [
+          -0.94,
+          8.06
+        ]
+      }
+    },
+    "dates": {
+      "publichealthwatch": "2016-10-01",
+      "european": "2016-03-01"
+    }
+  },
+  "convergence_crater": {
+    "political_communities": 316,
+    "reference_year": [
+      "2015-02-01",
+      "2016-01-31"
+    ],
+    "campaign_year": [
+      "2016-02-01",
+      "2017-01-31"
+    ],
+    "political_pct_negative_2015": 17.9,
+    "political_pct_negative_campaign": 17.4,
+    "other_pct_negative_2015": 11.2,
+    "other_pct_negative_campaign": 11.4,
+    "matched_change_points": -0.09,
+    "matched_range_points": [
+      -1.27,
+      1.09
+    ],
+    "top5": [
+      "shitliberalssay",
+      "the_donald",
+      "srssucks",
+      "shitstatistssay",
+      "publichealthwatch"
+    ],
+    "top5_share_of_communities_pct": 1.6,
+    "top5_share_of_negative_links_pct": 29.2,
+    "top5_share_of_links_pct": 20.3,
+    "political_storms_campaign": 21,
+    "biggest_storm": {
+      "target": "the_donald",
+      "peak_day": "2016-11-23",
+      "communities": 21
+    }
+  },
+  "meta": {
+    "generated_by": "src/scripts/story_figures.ipynb from the results of src/scripts/results.ipynb",
+    "links": 531262,
+    "communities": 2986,
+    "shuffles": 200
+  }
+}
