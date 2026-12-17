@@ -4,6 +4,19 @@ The goal is to visualize the network of negativity (communities as nodes, spread
 We specifically want to observe the evolution of negativity when new moderation is implemented on Reddit. 
 Finally, an optional adding to our analysis woud be to try to fit an epidemiologic model to see if the negativity can be compared to a virus, and if the moderation can be compared to a treatment.
 
+## How to run
+
+The results are in [results.ipynb](results.ipynb) at the repository root; the helper functions are in [src/scripts/functions.py](src/scripts/functions.py).
+
+```bash
+python -m venv .venv
+.venv/Scripts/activate          # Windows; use `source .venv/bin/activate` on macOS/Linux
+pip install -r pip_requirements.txt
+# put soc-redditHyperlinks-body.tsv, soc-redditHyperlinks-title.tsv and
+# web-redditEmbeddings-subreddits.csv (from SNAP) in data/
+jupyter nbconvert --to notebook --execute --inplace results.ipynb   # or open it in Jupyter / VS Code
+```
+
 ## Research questions
 
 How is the negativity evolving among subreddits ?
