@@ -75,12 +75,8 @@
   #wlegend .wrow { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
   #heat { position: absolute; inset: 0; padding-top: 28px; }
   #topctl { margin-top: 8px; }
-  #topctl .rng { display: flex; align-items: center; gap: 6px; color: var(--text-primary);
-                 font-variant-numeric: tabular-nums; }
-  #topctl input[type=range] { width: 120px; accent-color: var(--accent); }
   #topctl .grouplabel { font-weight: 600; font-size: 12px; color: var(--text-primary); align-self: center; }
-  #livepanel { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end;
-               border-top: 1px dashed var(--border); padding-top: 8px; }
+  #layoutdesc { align-self: center; font-size: 12px; color: var(--text-secondary); max-width: 60em; }
   .version { font-size: 12px; font-weight: 600; color: var(--text-secondary); border: 1px solid var(--border);
              border-radius: 10px; padding: 1px 8px; vertical-align: middle; margin-left: 6px; }
   #legend div { display: flex; align-items: center; gap: 6px; line-height: 1.6; }
@@ -133,26 +129,7 @@ subreddit embeddings (close = similar audience) and stay fixed in every window.<
 <div class="controls" id="topctl" hidden>
   <span class="grouplabel">Top subreddits:</span>
   <label>Layout <select id="layout"></select></label>
-  <label>Spacing (open the centre)
-    <span class="rng"><input id="spacing" type="range" min="1" max="4" step="0.25" value="1"><span id="spacingv"></span></span>
-  </label>
-  <button id="livebtn" title="Tune a force layout live, starting from the current positions">Live tune…</button>
-  <label class="check"><input id="bundle" type="checkbox"> Edge bundling</label>
-  <label>Bundling strength
-    <span class="rng"><input id="bstrength" type="range" min="0" max="1" step="0.05" value="0.85"><span id="bstrengthv"></span></span>
-  </label>
-  <label>Compatibility ≥ (higher = fewer, cleaner bundles)
-    <span class="rng"><input id="bcompat" type="range" min="0.05" max="0.95" step="0.05" value="0.3"><span id="bcompatv"></span></span>
-  </label>
-  <div id="livepanel" hidden>
-    <span class="grouplabel">Live force layout:</span>
-    <label>Repulsion <span class="rng"><input id="lrep" type="range" min="5" max="300" step="5" value="60"><span id="lrepv"></span></span></label>
-    <label>Link distance <span class="rng"><input id="ldist" type="range" min="5" max="150" step="5" value="40"><span id="ldistv"></span></span></label>
-    <label>Link strength <span class="rng"><input id="lstr" type="range" min="0" max="1" step="0.05" value="0.5"><span id="lstrv"></span></span></label>
-    <label>Gravity <span class="rng"><input id="lgrav" type="range" min="0" max="0.3" step="0.01" value="0.03"><span id="lgravv"></span></span></label>
-    <button id="freeze" title="Keep this layout (added to the Layout list)">Freeze layout</button>
-    <button id="cancel">Cancel</button>
-  </div>
+  <span id="layoutdesc"></span>
 </div>
 
 <div class="timebar" id="timebar">
@@ -198,14 +175,13 @@ to jump to that window.</p>
       community colour. Octahedra in the zoom view are whole communities collapsed into one node.</li>
     <li>Smoothed share = (negative + α) / (links + α + β), an empirical-Bayes Beta prior fitted on the whole period
       of the view; small edges are pulled towards the view's average.</li>
-    <li><b>Top subreddits</b> (V3): <i>Layout</i> picks precomputed 3-D positions (UMAP = similar audience close;
-      ForceAtlas2 = subreddits that link to each other close). <i>Spacing</i> pushes the crowded centre outwards (each
-      node keeps its direction; its relative distance from the centre is raised to the power 1/spacing). <i>Live tune</i>
-      runs a force simulation on the whole-period links from the current positions; <i>Freeze</i> adds the result to the
-      Layout list (for this session). <i>Edge bundling</i>: force-directed edge bundling (Holten &amp; van Wijk 2009) in 3-D:
-      similar edges (direction, length, position, overlap) attract each other into cables. <i>Strength</i> blends from
-      straight (0) to fully bundled (1); <i>compatibility</i> sets how similar two edges must be to bundle. Bundling shows
-      shared routes; an edge's exact path is then only approximate.</li>
+    <li><b>Top subreddits</b>: two fixed layouts. <i>FA2 spread</i> (ForceAtlas2 on the whole-period links: subreddits
+      that link to each other are close) and <i>UMAP spread</i> (embeddings: subreddits with similar audiences are close).
+      Both use spacing 1.5: each node keeps its direction from the centre and its relative distance r/r<sub>max</sub>
+      becomes (r/r<sub>max</sub>)<sup>1/1.5</sup>, which opens the crowded centre. UMAP spread also bundles its edges
+      (force-directed edge bundling, Holten &amp; van Wijk 2009, in 3-D; strength 0.80, compatibility ≥ 0.3): similar
+      edges (direction, length, position, overlap) are drawn together as cables, so shared routes show but an edge's
+      exact path is only approximate.</li>
     <li><b>Heatmap</b>: row = source, column = target; empty cells have fewer than <i>min links</i>. In the cluster
       view the diagonal is the within-community share.</li>
   </ul>
@@ -221,6 +197,8 @@ to jump to that window.</p>
     <li><b>V3</b> (2026-12-08), top subreddits only: layout choice (UMAP as V2, UMAP spread, ForceAtlas2 balanced /
       spread / LinLog + dissuade hubs, UMAP → FA2 refine), spacing slider, live force tuning with freeze, 3-D
       force-directed edge bundling with strength and compatibility sliders (moving dots follow the bundles).</li>
+    <li><b>V4</b> (2026-12-18), top subreddits only: tools removed, settings fixed. Two layouts: FA2 spread
+      (spacing 1.5, default) and UMAP spread (spacing 1.5, bundling strength 0.80, compatibility 0.3).</li>
   </ul>
 </details>
 
@@ -229,8 +207,6 @@ to jump to that window.</p>
 // meshes and sprites made here can be added to its scene.
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.174.0/+esm";
 import ForceGraph3D from "https://cdn.jsdelivr.net/npm/3d-force-graph@1.77.0/+esm";
-// d3-force-3d: the exact build 3d-force-graph's engine uses (live layout tuning, V3)
-import * as d3f from "https://cdn.jsdelivr.net/npm/d3-force-3d@3.0.5/+esm";
 
 const DATA = /*__DATA__*/null;
 
@@ -543,20 +519,21 @@ const CLICK_MS = 350;                 // two clicks on the same node within this
 const PARTICLE_SPEED = 0.36;          // fraction of an edge per second (= built-in 0.006 per frame at 60 fps)
 let showLabels = true, lastView = null, lastClick = { id: null, t: 0 };
 S.sel = null;                         // id of the isolated node (single click), or null
-// V3, top-subreddits view only: layout, spacing, live tuning, edge bundling
-S.layout = "umap"; S.spacing = 1; S.bundle = false; S.bStrength = 0.85; S.bCompat = 0.3;
-const live = { on: false, frozen: 0, layouts: {} };   // frozen live layouts: id -> positions in [-1, 1] units
+// Top-subreddits view: a choice of fixed layouts; each carries its own spacing and bundling settings
+// (views.top.layouts[id] = {label, desc, pos, spacing, bundle: null | {strength, compat}}), V4.
+if (!DATA.views.top.layouts[S.layout]) S.layout = Object.keys(DATA.views.top.layouts)[0];   // default = first, unless DATA.start names one
 const isTop = () => S.view === "top";
+const topLayout = () => DATA.views.top.layouts[S.layout];
 
 // ---------------------------------------------------------------- node positions
 function baseLayout3(v) {                // [[x, y, z], ...] in [-1, 1] units, before spacing
   if (S.view !== "top") return v.nodes.map(n => [n.x3, n.y3, n.z3]);
-  return (live.layouts[S.layout] || v.layouts[S.layout]).pos;
+  return v.layouts[S.layout].pos;
 }
 // Spacing: keep each node's direction from the centre, raise its relative distance r/rmax to the power 1/s,
 // which pushes the crowded middle outwards more than the rim (s = 1: unchanged).
 function positionsFor(v) {
-  const b = baseLayout3(v), s = isTop() ? S.spacing : 1;
+  const b = baseLayout3(v), s = isTop() ? topLayout().spacing : 1;
   const c = [0, 1, 2].map(j => b.reduce((a, p) => a + p[j], 0) / b.length);
   const r = b.map(p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
   const rmax = Math.max(1e-9, ...r);
@@ -593,7 +570,6 @@ function labelSprite(text, size) {
 function nodesFor(v) {
   const key = viewKey() + (dark() ? "|dark" : "|light");
   if (key === nodeKey) return nodeObjs;
-  if (live.on) { nodeObjs = null; stopLive(false); }   // leaving the top view while tuning
   const big = S.view === "top" ? 7 : 10;
   const pos = positionsFor(v);
   nodeObjs = v.nodes.map((nd, i) => {
@@ -615,7 +591,7 @@ function nodesFor(v) {
   return nodeObjs;
 }
 
-// Move the (pinned) nodes of the current view to the current layout + spacing.
+// Move the (pinned) nodes of the current view to the current layout (top view: layout switch).
 function applyLayout() {
   if (!nodeObjs) return;
   const pos = positionsFor(view());
@@ -739,59 +715,6 @@ function bundleObject(l) {
   requestAnimationFrame(animate);
 })();
 
-// ---------------------------------------------------------------- live layout tuning (top view)
-// A force simulation (d3-force-3d, the engine 3d-force-graph uses; similar to, but not, ForceAtlas2) on the
-// whole-period links between the top-100, started from the current positions. Freeze keeps the result.
-let wholeLinks = null;
-function wholePeriodLinks(v) {
-  const r = v.rec.Y, N = v.nodes.length, m = new Map();
-  for (let i = 0; i < r.length; i += 5) {
-    const s = r[i + 1], d = r[i + 2]; if (s === d) continue;
-    const key = Math.min(s, d) * N + Math.max(s, d); m.set(key, (m.get(key) || 0) + r[i + 3]);
-  }
-  const mx = Math.log1p(Math.max(...m.values()));
-  // node OBJECTS, not ids: 3d-force-graph applies new graph data asynchronously, so an id lookup could run
-  // against the previous view's nodes
-  return [...m].map(([key, n]) => ({ source: nodeObjs[Math.floor(key / N)], target: nodeObjs[key % N],
-                                     wt: Math.log1p(n) / mx }));
-}
-function liveForces() {
-  const rep = +$("lrep").value, dist = +$("ldist").value, str = +$("lstr").value, grav = +$("lgrav").value;
-  Graph.d3Force("charge", d3f.forceManyBody().strength(-rep));
-  Graph.d3Force("wlink", d3f.forceLink(wholeLinks).distance(dist).strength(l => str * l.wt));
-  Graph.d3Force("gx", d3f.forceX(0).strength(grav));
-  Graph.d3Force("gy", d3f.forceY(0).strength(grav));
-  Graph.d3Force("gz", d3f.forceZ(0).strength(grav));
-  ["lrep", "ldist", "lstr", "lgrav"].forEach(id => ($(id + "v").textContent = $(id).value));
-  Graph.d3ReheatSimulation();
-}
-function startLive() {
-  if (!isTop()) return;
-  stop();
-  live.on = true; wholeLinks = wholePeriodLinks(view());
-  nodeObjs.forEach(p => { p.fx = p.fy = p.fz = undefined; });
-  Graph.cooldownTime(Infinity).d3AlphaDecay(0.01);
-  liveForces();
-  syncTop(); render();
-}
-function stopLive(keep) {
-  live.on = false;
-  ["charge", "wlink", "gx", "gy", "gz"].forEach(f => Graph.d3Force(f, null));
-  Graph.cooldownTime(800).d3AlphaDecay(0.0228);
-  if (keep && nodeObjs) {                         // freeze: store as a new layout (spacing folded in)
-    const id = "live" + (++live.frozen);
-    const pos = nodeObjs.map(p => [p.x / SCALE, p.y / SCALE, p.z / SCALE]);
-    const rep = $("lrep").value, dist = $("ldist").value, str = $("lstr").value, grav = $("lgrav").value;
-    live.layouts[id] = { label: `Live tuned #${live.frozen}`, pos,
-      desc: `live force layout (d3-force-3d) from ${(view().layouts[S.layout] || live.layouts[S.layout] || {}).label}` +
-            ` with spacing ${S.spacing}: repulsion ${rep}, link distance ${dist}, link strength ${str}, gravity ${grav}` };
-    $("layout").insertAdjacentHTML("beforeend", `<option value="${id}">${live.layouts[id].label}</option>`);
-    S.layout = id; S.spacing = 1; $("layout").value = id; $("spacing").value = 1;
-  }
-  if (nodeObjs) applyLayout();
-  syncTop();
-}
-
 // ---------------------------------------------------------------- graph
 const Graph = new ForceGraph3D($("graph"), { controlType: "orbit" })
   .showNavInfo(false)
@@ -900,17 +823,18 @@ function drawNetwork(agg) {
   edges = sel >= 0 ? edges.filter(e => e.s === sel || e.d === sel) : edges.slice(0, S.maxEdges);
   const nmaxE = S.whole ? Math.max(S.minLinks, ...edges.map(e => e.n)) : st.maxN;
 
-  // bundling (top view only, not while the live layout is moving): cached per edge set + positions + threshold
+  // bundling (top view, layouts with bundling only): cached per layout + edge set
   let lines = null;
   bundleInfo = "";
   movers.length = 0;
-  if (isTop() && S.bundle && !live.on && edges.length > 1) {
-    const key = [S.layout, S.spacing, S.bCompat, edges.map(e => e.s + ">" + e.d).join(",")].join("|");
+  const B = isTop() ? topLayout().bundle : null;
+  if (B && edges.length > 1) {
+    const key = [S.layout, edges.map(e => e.s + ">" + e.d).join(",")].join("|");
     let res = bundleCache.get(key), ms = 0;
     if (!res) {
       const t0 = performance.now();
       res = fdeb(edges.map(e => [[nodes[e.s].fx, nodes[e.s].fy, nodes[e.s].fz],
-                                 [nodes[e.d].fx, nodes[e.d].fy, nodes[e.d].fz]]), S.bCompat);
+                                 [nodes[e.d].fx, nodes[e.d].fy, nodes[e.d].fz]]), B.compat);
       ms = performance.now() - t0;
       if (bundleCache.size > 400) bundleCache.clear();
       bundleCache.set(key, res);
@@ -924,7 +848,7 @@ function drawNetwork(agg) {
     const op = O_MIN + (O_MAX - O_MIN) * t, rgb = colourAt(e.val / vmx);
     return { source: a.id, target: b.id, w: W_MIN + (W_MAX - W_MIN) * t, rgb, op,
              col: rgb.replace("rgb(", "rgba(").replace(")", `,${op.toFixed(3)})`),
-             path: lines ? bundledPath(lines[j], S.bStrength) : null,
+             path: lines ? bundledPath(lines[j], B.strength) : null,
              particles: 1 + Math.min(4, Math.floor(Math.log2(1 + e.k))),
              hover: `<b>${a.id} → ${b.id}</b><br>${e.n} links, ${e.k} negative<br>raw ${pct(e.k / e.n)}, ` +
                     `smoothed ${pct((e.k + pri.edge[0]) / (e.n + pri.edge[0] + pri.edge[1]))}` };
@@ -966,10 +890,9 @@ function drawNetwork(agg) {
 
   let txt = "";
   if (isTop()) {
-    const L = live.on ? null : (live.layouts[S.layout] || v.layouts[S.layout]);
-    txt += live.on ? "<b>Layout:</b> live tuning (not frozen). "
-                   : `<b>Layout:</b> ${L.label} (${L.desc})${S.spacing !== 1 ? `, spacing ${S.spacing}` : ""}. `;
-    if (lines) txt += `<b>Bundling:</b> force-directed (FDEB), strength ${S.bStrength}, compatibility ≥ ${S.bCompat}: ${bundleInfo}. `;
+    const L = topLayout();
+    txt += `<b>Layout:</b> ${L.label} (${L.desc}), spacing ${L.spacing}. `;
+    if (lines) txt += `<b>Bundling:</b> force-directed (FDEB), strength ${B.strength}, compatibility ≥ ${B.compat}: ${bundleInfo}. `;
   }
   if (sel >= 0) {
     const out = edges.filter(e => e.s === sel), inn = edges.filter(e => e.d === sel);
@@ -988,7 +911,6 @@ function render() {
   const [w0, w1] = windowRange();
   const agg = collect(w0, w1);
   const heat = S.display === "heatmap";
-  if (heat && live.on) stopLive(false);
   $("graph").hidden = heat; $("heat").hidden = !heat;
   ["cbar", "help", "wlegend", "labelsbox", "reset"].forEach(id => ($(id).hidden = heat));   // network-only
   syncTop();
@@ -1013,33 +935,17 @@ function render() {
     `α = ${pri.edge[0].toFixed(2)}, β = ${pri.edge[1].toFixed(2)} (mean ${pct(pri.edge[0] / (pri.edge[0] + pri.edge[1]))}).`;
 }
 
-// ---------------------------------------------------------------- top-view controls (V3)
+// ---------------------------------------------------------------- top-view layout choice
 function syncTop() {
-  const show = isTop() && S.display === "network";
-  $("topctl").hidden = !show;
-  $("livepanel").hidden = !(show && live.on);
-  $("livebtn").disabled = live.on;
-  $("layout").disabled = $("spacing").disabled = live.on;
-  ["bstrength", "bcompat"].forEach(id => ($(id).disabled = !S.bundle || live.on));
-  $("bundle").disabled = live.on;
-  $("spacingv").textContent = S.spacing.toFixed(2);
-  $("bstrengthv").textContent = S.bStrength.toFixed(2);
-  $("bcompatv").textContent = S.bCompat.toFixed(2);
+  $("topctl").hidden = !(isTop() && S.display === "network");
+  $("layoutdesc").textContent = topLayout().desc + `; spacing ${topLayout().spacing}` +
+    (topLayout().bundle ? `; edge bundling strength ${topLayout().bundle.strength}, compatibility ≥ ${topLayout().bundle.compat}` : "");
 }
 function initTop() {
   const v = DATA.views.top;
-  $("layout").innerHTML = Object.entries(v.layouts).map(([k, L]) => `<option value="${k}" title="${L.desc}">${L.label}</option>`).join("");
+  $("layout").innerHTML = Object.entries(v.layouts).map(([k, L]) => `<option value="${k}">${L.label}</option>`).join("");
   $("layout").value = S.layout;
   $("layout").onchange = e => { S.layout = e.target.value; applyLayout(); render(); resetCamera(); };
-  $("spacing").oninput = e => { S.spacing = +e.target.value; applyLayout(); render(); };
-  $("bundle").onchange = e => { S.bundle = e.target.checked; render(); };
-  $("bstrength").oninput = e => { S.bStrength = +e.target.value; render(); };
-  $("bcompat").onchange = e => { S.bCompat = +e.target.value; render(); };
-  $("bcompat").oninput = e => { $("bcompatv").textContent = (+e.target.value).toFixed(2); };
-  $("livebtn").onclick = startLive;
-  $("freeze").onclick = () => { stopLive(true); render(); };
-  $("cancel").onclick = () => { stopLive(false); render(); };
-  ["lrep", "ldist", "lstr", "lgrav"].forEach(id => ($(id).oninput = () => live.on && liveForces()));
 }
 
 // ---------------------------------------------------------------- init
