@@ -370,7 +370,7 @@ setup.showVNPage = function () {
   var leftTalks = !!setup.leftSpeakers[sp];
 
   $("#vn-speaker").text(sp);
-  $("#vn-line").text(txt);
+  $("#vn-line").html($("<div>").text(txt).html().replace(/\n/g, "<br>"));
   $("#vn-dialogue").toggleClass("trickster", sp === "Swadaders").toggleClass("vn-paging", !last).scrollTop(0);
   $("#vn-next").toggle(!last);
   $("#vn-prev").toggle(setup.canPrevious());
