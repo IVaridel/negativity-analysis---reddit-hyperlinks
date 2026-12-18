@@ -16,6 +16,8 @@ from sklearn.neighbors import NearestNeighbors
 import networkx as nx
 import matplotlib.colors as mcolors
 import matplotlib.dates as mdates
+from sklearn.metrics import silhouette_score
+
 
 
 EXPECTED_COLUMNS = [
