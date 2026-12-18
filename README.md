@@ -35,7 +35,7 @@ The analysis is in [src/scripts/results.ipynb](src/scripts/results.ipynb).
 - Section 1 (who sends and who receives) measures each subreddit's share of negative links sent and received (smoothed for small subreddits), how concentrated negativity is, and which subreddits send or receive clearly more than average.
 - Section 2 (pile-ons) detects the weeks in which a target receives far more negative links than usual from several communities, checks that there are more of them than in shuffled data, and describes their size, length, participants and timing.
 - Section 3 (propagation) tests chaining, retaliation and carry-over against two null models that keep each community's activity and negativity but shuffle when or which of its links are negative. A mechanism counts as a reaction only if the excess appears after the trigger and not before it.
-- Section 4 (moderation) compares, before and after the ban of r/publichealthwatch and the end of r/european, three groups of communities (those that linked to the banned community, those it linked to, and the 50 most similar ones) with matched communities that had no contact with it (difference-in-differences).
+- Section 4 (moderation) compares, before and after the ban of r/publichealthwatch and the end of r/european, three groups of communities (its reactors, which sent it links; its triggers, which it sent links to; and the 50 most similar ones) with matched communities that had no contact with it (difference-in-differences).
 - Section 5 (2016 US election) applies the same tools to the political communities during the campaign year (February 2016 to January 2017) and compares them with the same months one year earlier and with non-political communities.
 
 Main results:
