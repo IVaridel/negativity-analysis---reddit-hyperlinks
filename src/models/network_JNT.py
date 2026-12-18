@@ -1,7 +1,7 @@
 """Time-windowed negativity networks between clusters and subreddits (dashboard builder).
 
 Builds on
-  - Nico's notebooks (Nico part/): k = 25 k-means on the top-3000 most active subreddits
+  - Nico's work (Test_cluster_k_means.ipynb): k = 25 k-means on the top-3000 most active subreddits
     (subreddit_clusters_k25.csv, next to this file), hand-written cluster names, merged
     communities (Gaming1..4 -> Gaming), windowed community-to-community edge counts;
   - functions.py (fn): fn.find_clusters (k-means on L2-normalised embeddings),
@@ -44,7 +44,7 @@ VERSION = "V4"   # part of the file name of the written page
 
 FREQS = {"W": "Week", "M": "Month", "Q": "Quarter", "Y": "Year"}
 
-# Nico's names for the k = 25 clusters (Nico part/cluster_negativity_network.ipynb)
+# Nico's names for the k = 25 clusters
 COMMUNITY_NAMES = {
     0: "Tech", 1: "World news & regions", 2: "Gaming1", 7: "Gaming2", 12: "Gaming3",
     23: "Gaming4", 3: "Personal & mental health", 4: "Viral / default content",
