@@ -2,7 +2,7 @@
 
 ## Website
 
-Our data story, *Dorada the Explorer*: **TODO: add URL**
+Our data story, *Dorada the Explorer*: https://epfl-ada.github.io/ada2026-ada-2026-project-group-80/
 
 ## Abstract
 
@@ -10,11 +10,11 @@ On Reddit, a post in one community (a subreddit) often links to a post in anothe
 
 ## Research questions
 
-1. **Who** sends negativity and who receives it?
-2. **When** does it come in bursts (pile-ons), and who takes part?
-3. **Does it spread?** If B attacks C, do others then attack B (chaining)? Does a target attack back (retaliation)? Does a community stay negative (carry-over)?
-4. **Does moderation work?** After a ban, do the communities around it become less negative?
-5. **Did the 2016 US election** make political communities more negative?
+1. Who sends negativity and who receives it?
+2. When does it come in bursts (pile-ons), and who takes part?
+3. Does it spread? If B attacks C, do others then attack B (chaining)? Does a target attack back (retaliation)? Does a community stay negative (carry-over)?
+4. Does moderation work? After a ban, do the communities around it become less negative?
+5. Did the 2016 US election make political communities more negative?
 
 ## Change of approach since P2
 
