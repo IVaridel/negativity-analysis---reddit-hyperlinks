@@ -987,7 +987,7 @@ def ban_design(links: pd.DataFrame, banned: str, ban_date, also_banned=(), min_l
 
 
 # ==========================================================================
-# Reframe: triggers, reactors, feuds
+# Reframe: triggers and reactors
 # --------------------------------------------------------------------------
 # A negative link S -> T is read as "S reacts negatively to something T did":
 # the negativity is expressed by the source; the target is what provoked it.
@@ -1216,76 +1216,6 @@ def plot_roles(roles: pd.DataFrame, n_labels: int = 8, figsize=(9, 7), min_links
     ax.grid(alpha=0.3)
     fig.tight_layout()
     return fig
-
-
-# --------------------------------------------------------------------------
-# Step 1d: pairs, feuds and reciprocity of negativity
-# --------------------------------------------------------------------------
-def pair_table(links: pd.DataFrame, neg: pd.Series | None = None) -> pd.DataFrame:
-    """One row per directed pair (source, target): number of links and negative links."""
-    neg = links["LINK_SENTIMENT"].eq(-1) if neg is None else neg.reindex(links.index).fillna(False).astype(bool)
-    d = pd.DataFrame({"source": links["SOURCE_SUBREDDIT"].to_numpy(), "target": links["TARGET_SUBREDDIT"].to_numpy(),
-                      "neg": neg.to_numpy()})
-    out = d.groupby(["source", "target"], observed=True).agg(links=("neg", "size"), neg=("neg", "sum"))
-    out["neg"] = out["neg"].astype(int)
-    return out
-
-
-def feud_pairs(pairs: pd.DataFrame, min_neg: int = 3) -> pd.DataFrame:
-    """Unordered pairs {A, B} with >= `min_neg` negative links in BOTH directions, ranked by the
-    smaller of the two negative counts (a one-sided attack cannot rank high)."""
-    rev = pairs[["links", "neg"]].copy()
-    rev.index = rev.index.swaplevel()
-    rev.index.names = pairs.index.names
-    both = pairs[["links", "neg"]].join(rev, rsuffix="_back", how="inner")
-    a, b = both.index.get_level_values(0), both.index.get_level_values(1)
-    both = both[np.asarray(a.astype(str) < b.astype(str))]
-    both = both[(both["neg"] >= min_neg) & (both["neg_back"] >= min_neg)]
-    out = pd.DataFrame({
-        "neg A->B": both["neg"], "links A->B": both["links"], "neg share A->B (%)": 100 * both["neg"] / both["links"],
-        "neg B->A": both["neg_back"], "links B->A": both["links_back"],
-        "neg share B->A (%)": 100 * both["neg_back"] / both["links_back"],
-    })
-    out["min neg"] = np.minimum(out["neg A->B"], out["neg B->A"])
-    out.index.names = ["A", "B"]
-    return out.sort_values(["min neg", "neg A->B"], ascending=False).round(1)
-
-
-def negative_reciprocity(pairs: pd.DataFrame, n_iter: int = 200, seed: int = 0) -> pd.Series:
-    """Is negativity returned? Among directed pairs A->B with >= 1 negative link, the share where
-    B->A also has >= 1 negative link, compared with
-    (a) the same share among pairs A->B whose links are all non-negative, and
-    (b) a null that shuffles the targets of the negative edges (keeps every subreddit's number
-        of negative out- and in-edges; self-loops and duplicate edges are dropped).
-    """
-    rng = np.random.default_rng(seed)
-    src = pairs.index.get_level_values(0).astype(str).to_numpy()
-    tgt = pairs.index.get_level_values(1).astype(str).to_numpy()
-    codes, uniques = pd.factorize(np.concatenate([src, tgt]))
-    s, t = codes[:len(src)].astype(np.int64), codes[len(src):].astype(np.int64)
-    N = np.int64(len(uniques))
-    is_neg = (pairs["neg"] > 0).to_numpy()
-
-    neg_codes = np.unique(s[is_neg] * N + t[is_neg])
-    observed = np.isin(t[is_neg] * N + s[is_neg], neg_codes).mean()
-    pos_only = np.isin(t[~is_neg] * N + s[~is_neg], neg_codes).mean()
-
-    ns, nt = s[is_neg], t[is_neg]
-    null = np.empty(n_iter)
-    for i in range(n_iter):
-        pt = rng.permutation(nt)
-        ok = ns != pt
-        c = np.unique(ns[ok] * N + pt[ok])
-        null[i] = np.isin((c % N) * N + c // N, c).mean()
-    return pd.Series({
-        "negative directed pairs": int(is_neg.sum()),
-        "P(B->A negative | A->B negative)": observed,
-        "P(B->A negative | A->B only non-negative)": pos_only,
-        "null mean (shuffled targets)": null.mean(),
-        "null sd": null.std(ddof=1),
-        "z vs null": (observed - null.mean()) / null.std(ddof=1),
-        "empirical p vs null": (1 + (null >= observed).sum()) / (n_iter + 1),
-    })
 
 
 # ==========================================================================

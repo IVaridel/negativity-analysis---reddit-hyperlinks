@@ -1,220 +1,163 @@
 # How negativity spreads between Reddit communities
 
-Data story: *Dorada the Explorer* ([docs/](docs/))
+## Website
+
+Our data story, *Dorada the Explorer*: **TODO: add URL**
 
 ## Abstract
 
-On Reddit, a post in one community (a subreddit) often links to a post in another, and some of these links are hostile. Using the SNAP Reddit hyperlink network (858,488 links between 67,180 subreddits, January 2014 to April 2017, each labelled negative or not), we look at who writes the negative links, who receives them, and whether negativity moves from one community to the next. We first describe the senders and targets and the short bursts in which many communities attack the same target (pile-ons). We then test whether negativity chains, comes back or stays in a community, by comparing the data with shuffled versions of it. Finally, we ask whether banning a community lowered the negativity around it, and whether the 2016 US presidential election changed any of this.
-
-In short, negativity is written by a few communities and does not spread. The top 1 % of senders write 47 % of the negative links. Pile-ons are real but small and short. Once each community's usual level is taken into account, there is no chaining and almost no retaliation or carry-over. Bans and the 2016 election did not change the negativity of the communities around them.
+On Reddit, a post in one community (a subreddit) often links to a post in another, and some of these links are hostile. We use 858,488 links between 67,180 subreddits (January 2014 to April 2017), each labelled negative or not, to ask whether negativity spreads from one community to the next. We look at who sends and receives it, when many communities attack the same target at once (pile-ons), and whether one attack leads to another. We then ask whether banning a community, or the 2016 US presidential election, changed anything. We find that negativity comes from a few communities and does not spread.
 
 ## Research questions
 
-1. Who sends negativity and who receives it? Is it spread across many communities or concentrated in a few?
-2. When does negativity come in bursts (pile-ons), what do they look like, and do the same communities take part in them?
-3. Does negativity spread? If B attacks C, do others then attack B? If A attacks B, does B attack back? Does a community stay negative after a negative post?
-4. Does moderation work? When Reddit bans a community, do the communities around it become less negative?
-5. Did the 2016 US presidential election make political communities more negative, or make negativity spread more easily?
+1. **Who** sends negativity and who receives it?
+2. **When** does it come in bursts (pile-ons), and who takes part?
+3. **Does it spread?** If B attacks C, do others then attack B (chaining)? Does a target attack back (retaliation)? Does a community stay negative (carry-over)?
+4. **Does moderation work?** After a ban, do the communities around it become less negative?
+5. **Did the 2016 US election** make political communities more negative?
 
 ## Change of approach since P2
 
-In P2 we planned to treat negativity like an infection: a community targeted by negative links would become negative itself, an epidemic model would describe the spread, and moderation would be the cure. Looking more closely at the data, this reading does not hold. SNAP labels a link negative when the source post is negative towards the target post, so the label describes the source and says nothing about how the target reacts. We therefore dropped the epidemic model and ask instead whether negativity is a reaction that chains (a community reacts to another, which was itself reacting to a third), and we test this against null models instead of assuming it.
+In P2 we saw negativity as an infection: a targeted community would become negative itself, and moderation would be the cure. But the label only describes the post that contains the link. It says nothing about how the target reacts. We therefore dropped the epidemic model and test whether negative links trigger other negative links, compared with what chance alone would give.
 
-## Data
+## Dataset
 
-- `soc-redditHyperlinks-body.tsv` and `soc-redditHyperlinks-title.tsv` (SNAP): one row per hyperlink between two subreddits, with a timestamp, the sentiment label (-1 negative, +1 not negative) and text features (LIWC, VADER).
-- `web-redditEmbeddings-subreddits.csv` (SNAP): a 300-dimensional vector per subreddit. Two subreddits are close when the same users post in both.
+We use the [Reddit Hyperlink Network](https://snap.stanford.edu/data/soc-RedditHyperlinks.html) from SNAP. Each row is a link from a source subreddit to a target subreddit, with a date, a label (-1 negative, +1 not negative) and text features. One file covers links in post titles, the other links in post bodies.
 
-Most subreddits appear in only a few links, and a share of negative links computed from two or three links means little. We keep the 3,000 most active subreddits that have an embedding (2,987 subreddits, at least 75 links each) and the links whose two ends are both in this set. This leaves 531,262 links (62 %) and 79 % of the negative links. The embeddings of these subreddits are grouped with k-means (k = 25, checked by hand on the 30 most active members of each cluster) and the clusters are merged into 17 topical communities (gaming, sports, politics, …).
+We keep the 3,000 most active subreddits, because a share of negative links computed from two or three links means little. After removing those without an embedding (see below), 2,987 subreddits remain, with 62 % of all links and 79 % of the negative ones.
 
-## What the notebook does
+## Dataset enrichment: embeddings
 
-The analysis is in [src/scripts/results.ipynb](src/scripts/results.ipynb).
+We add the [Reddit embeddings](https://snap.stanford.edu/data/web-RedditEmbeddings.html) from SNAP: one vector of 300 numbers per subreddit. Two subreddits have similar vectors when the same users post in both.
 
-- Part 0 (data) loads the links, applies the filter above, builds the topical communities and explains what a negative link means.
-- Section 1 (who sends and who receives) measures each subreddit's share of negative links sent and received (smoothed for small subreddits), how concentrated negativity is, and which subreddits send or receive clearly more than average.
-- Section 2 (pile-ons) detects the weeks in which a target receives far more negative links than usual from several communities, checks that there are more of them than in shuffled data, and describes their size, length, participants and timing.
-- Section 3 (propagation) tests chaining, retaliation and carry-over against two null models that keep each community's activity and negativity but shuffle when or which of its links are negative. A mechanism counts as a reaction only if the excess appears after the trigger and not before it.
-- Section 4 (moderation) compares, before and after the ban of r/publichealthwatch and the end of r/european, three groups of communities (its reactors, which sent it links; its triggers, which it sent links to; and the 50 most similar ones) with matched communities that had no contact with it (difference-in-differences).
-- Section 5 (2016 US election) applies the same tools to the political communities during the campaign year (February 2016 to January 2017) and compares them with the same months one year earlier and with non-political communities.
+We group these vectors with k-means (k = 25), checked by reading the most active members of each cluster. Clusters on the same theme are merged, which gives **17 communities** (gaming, sports, politics, ...).
 
-Main results:
+## Methods
 
-- About one link in eight is negative (12.3 %). The top 1 % of senders (30 subreddits, mostly drama, meta and political ones) write 47 % of the negative links but only 27 % of all links. Links between topical communities are negative almost twice as often as links within one (14.2 % against 7.7 %).
-- There are 223 pile-ons, about twice as many as in shuffled data. They are small (6 negative links from 6 sources), last about a week and draw a different crowd each time. Few of them follow a news event.
-- Chaining does not happen: the small excess of attacks on B after B attacks is already there before. Retaliation is rare (0.7 % of attacks are answered within a week) and passes our test only narrowly, in one window. Carry-over leaves about 1 % once each community's usual level is accounted for. Non-negative links show the same small excesses.
-- No group of communities around the bans of r/publichealthwatch, r/european or r/altright became less negative than comparable communities (all estimates within a few points of 0). The attackers aimed their negativity elsewhere.
-- The 2016 campaign did not make political communities more negative (−0.1 points against matched non-political communities, 95 % range −1.3 to +1.1). The biggest political pile-on, on r/the_donald on 23 November 2016, came from a conflict on Reddit itself. The only sign of propagation in the notebook is a small carry-over (about 6 %) inside political communities during the campaign.
+### Analysis
 
-## Repository layout
+The full analysis is in [results.ipynb](src/scripts/results.ipynb).
 
-| Path | Content |
+| Question | Method |
 |---|---|
-| [src/scripts/results.ipynb](src/scripts/results.ipynb) | the full analysis (P3) |
-| [src/scripts/story_figures.ipynb](src/scripts/story_figures.ipynb) | builds the charts of the data story from the results of `results.ipynb` |
-| [src/scripts/functions.py](src/scripts/functions.py) | helper functions for the analysis, tables and plots |
-| [src/models/](src/models/) | the 3-D network dashboard: the page ([network_JNT_3d_V4.html](src/models/network_JNT_3d_V4.html), open it in a browser), the notebook, module and template that build it, and the subreddit clusters (`subreddit_clusters_k25.csv`, made by [Test_cluster_k_means.ipynb](src/models/Test_cluster_k_means.ipynb)). `network_JNT.py` also holds the community loader used by `results.ipynb` |
-| [src/scripts/main.ipynb](src/scripts/main.ipynb) | the P2 exploration |
-| [docs/](docs/) | the data story *Dorada the Explorer* (Twine) |
-| [results/](results/) | charts and numbers used by the website |
+| Who | Share of negative links sent and received by each subreddit, and how concentrated they are |
+| When | Detect weeks when a target gets far more negative links than usual from several communities |
+| Spread | Compare the real data with shuffled data that keeps each community's activity and usual negativity |
+| Moderation | Compare communities around a ban with similar communities not linked to it, before and after |
+| Election | Compare political communities during the campaign with the year before and with non-political ones |
+
+### Network
+
+**Why a graph?** A graph is a set of points (nodes) joined by lines (edges). It suits a social network because it shows who interacts with whom. Here, nodes are subreddits or whole communities, and an edge from A to B groups all the links from A to B. Edges have a direction (who talks about whom) and a weight (how many links).
+
+**What our graph shows.** The V4 graph is an interactive 3-D map of negativity between communities over time. It has three views:
+
+- **Between clusters**: the 17 communities.
+- **Inside a cluster**: the 20 most active subreddits of one community, with the other communities around them.
+- **Top subreddits**: the 100 most active subreddits.
+
+Live link: **TODO**. File: [network_JNT_3d_V4.html](src/models/network_JNT_3d_V4.html).
+
+
+**The maths**
+
+- **Grouping**: for each time window, we count the links *n* and the negative links *k* from A to B.
+- **Smoothing**: the raw share *k / n* is unreliable for small counts (1 negative link out of 1 gives 100 %). We use
+
+  $$\frac{k + \alpha}{n + \alpha + \beta}$$
+
+  which pulls small counts towards the average and barely changes large ones. α and β are estimated from the data.
+- **Filtering**: by default, we hide edges with fewer than 3 links and draw only the 120 with the most links, to keep the map readable.
+- **Positions**: nodes are close when they share a similar audience (embeddings). In the top subreddits view, they can instead be close when they link to each other (ForceAtlas2 layout, the default). Positions do not move over time, so windows can be compared.
+
+**What you can change**
+
+| Control | Effect |
+|---|---|
+| View, cluster | Choose one of the three views and the community to explore |
+| Display | 3-D network or heatmap |
+| Window size | Week, month, quarter or year |
+| From / To, time slider, Play | Choose the period and move through it |
+| Whole range as one map | Add up the whole period in a single map |
+| Colour by | Negative share (smoothed or raw) or number of negative links |
+| Min links, max edges | Show more or fewer edges |
+| Layout (top subreddits only) | Place nodes by links or by audience |
+| Mouse | Drag to rotate, scroll to zoom, hover for numbers, click a node to isolate it, double-click a community to enter it |
+
+**How to read it**
+
+| You see | It means |
+|---|---|
+| Diamond (looks like a square from some angles) | A whole community (cluster) |
+| Circle (sphere) | One subreddit |
+| Node size | Number of links sent and received |
+| Node colour | Negativity of the links it sends (between clusters: of the links inside the community). Darker red = more negative* |
+| Node rim | Its community |
+| Edge colour | Negativity of the links from A to B. Darker red = more negative* |
+| Edge width and opacity | Number of links: thick and solid = many, thin and faint = few |
+| Moving dots | Direction, from sender to receiver. More dots = more negative links |
+
+\* In dark mode the scale is reversed: lighter = more negative.
+
+## Main takeaway
+
+**Negativity between communities is produced by a few, not caught by the others.**
+
+- **Who**: the top 1 % of senders (30 subreddits, mostly drama, meta and political) write 47 % of the negative links.
+- **When**: we find 223 pile-ons, about twice as many as by chance. They are small (6 links) and last about a week.
+- **Spread**: there is no chaining, and almost no retaliation or carry-over.
+- **Moderation**: the bans we studied did not make the communities around them less negative.
+- **Election**: the campaign did not make political communities more negative (-0.1 points). The only hint of spread is a small carry-over inside them.
 
 ## How to run
 
-```bash
-python -m venv .venv
-.venv/Scripts/activate          # Windows; use `source .venv/bin/activate` on macOS/Linux
-pip install -r pip_requirements.txt
-# put soc-redditHyperlinks-body.tsv, soc-redditHyperlinks-title.tsv and
-# web-redditEmbeddings-subreddits.csv (from SNAP) in data/
-jupyter nbconvert --to notebook --execute --inplace src/scripts/results.ipynb          # about 12 min with N_ITER = 200
-jupyter nbconvert --to notebook --execute --inplace src/scripts/story_figures.ipynb    # about 1 min
-```
+1. Install the packages (we used Python 3.13):
 
-`results.ipynb` saves the objects the charts need to `data/cache/results_objects.pkl` (not tracked by git), and `story_figures.ipynb` reads them, so a chart can be changed without rerunning the analysis. Lowering `N_ITER` in the first code cell of `results.ipynb` gives a quick test run (about 2 minutes with `N_ITER = 8`).
+   ```bash
+   python -m venv .venv
+   .venv/Scripts/activate          # Windows; on macOS/Linux: source .venv/bin/activate
+   pip install -r pip_requirements.txt
+   ```
 
-## Website charts (results/)
+2. Download these three files into `data/`:
+   - [soc-redditHyperlinks-body.tsv](https://snap.stanford.edu/data/soc-redditHyperlinks-body.tsv)
+   - [soc-redditHyperlinks-title.tsv](https://snap.stanford.edu/data/soc-redditHyperlinks-title.tsv)
+   - [web-redditEmbeddings-subreddits.csv](https://snap.stanford.edu/data/web-redditEmbeddings-subreddits.csv)
 
-| Folder | Story stop | Charts |
-|---|---|---|
-| `results/1_shouting_mountains/` | Shouting Mountains | share of negative links from the loudest 1 %, r/the_donald as Reactor or Target, number vs share of negative links |
-| `results/2_storm_valley/` | Storm Valley | who joins the storms, how long a storm lasts, storms on the same targets |
-| `results/3_echo_caves/` | Echo Caves | passing it on (chaining), shouting back (retaliation), staying angry (carry-over) |
-| `results/4_moderators_tower/` | Moderators' Tower | before and after r/publichealthwatch and r/european, where the attackers' anger went |
-| `results/5_convergence_crater/` | Convergence Crater | the 5 loudest political communities, the biggest election storm, spreading in 2015 vs the campaign, political vs non-political over time |
+3. Run the notebooks in this order:
 
-Each chart is saved as an interactive Plotly `.html` (for the site), a `.png` and the `.csv` behind it. The subtitle of each chart gives its main number and settings. `results/key_numbers.json` holds the numbers the story quotes, and `results/story_index.csv` links each chart to its question and to the notebook section it comes from.
+   ```bash
+   jupyter nbconvert --to notebook --execute --inplace src/scripts/results.ipynb         # analysis, about 12 min
+   jupyter nbconvert --to notebook --execute --inplace src/scripts/story_figures.ipynb   # website charts, about 1 min
+   jupyter nbconvert --to notebook --execute --inplace src/models/network_JNT.ipynb      # V4 network graph
+   ```
+
+For a quick test (about 2 min), set `N_ITER = 8` in the first code cell of `results.ipynb`.
 
 ## Contributions
 
 | Member | Contributions |
 |---|---|
-| Isac Varidel | |
-| Joaquin Tombet | |
-| Sarah Couelle | |
-| Tim Reuteler | |
-| Nico | |
+| Isac Varidel | Base data analysis, ReadMe, cleaning for P3 |
+| Joaquin Tombet | Clustering, creation of Network visualisation, cleaning for P3 |
+| Sarah Couelle | ReadMe, art for the website, data story structure, Plotting graphs data story, cleaning for P3 |
+| Tim Reuteler | Network method research, creation of Network visualisation, cleaning for P3 |
+| Nico Suter | Clustering, creation of Network visualisation, cleaning for P3 |
 
----
+## Use of AI
 
-# P2 proposal (kept for reference)
+We used AI tools in this project, mainly for finding and fixing errors in the code, helpping with difficult code parts, website implementation (in java and css) and github workflow (merges, conflicts and repository organisation).
 
-The sections below are the P2 proposal as submitted. They describe the plan at the time, before the change of approach described above.
+Use of AI was supervised and controlled by us.
 
-## P2 abstract
-
-The goal is to visualize the network of negativity (communities as nodes, spreading as arrows) and use it to look at its behaviour throughout the time. Each node is a subreddit, and all nodes will be regrouped by thematics to also visualize the spread of negativity within and between topics.
-We specifically want to observe the evolution of negativity when new moderation is implemented on Reddit. 
-Finally, an optional adding to our analysis woud be to try to fit an epidemiologic model to see if the negativity can be compared to a virus, and if the moderation can be compared to a treatment.
-
-## P2 research questions
-
-How is the negativity evolving among subreddits ?
-
-Does moderation work, and what is its effect ?
-
-(Optionnal) Can we model the spread of negativity through subreddits with epidemiology models ?
-
-## Additional datasets
-
-We are adding the dataset web-redditEmbeddings-subreddits.csv to our project . This file generates one numerical vector in low dimensional space (a.k.a. embeddings) for each subreddit. The embeddings are 300 dimensions each. Two subreddit embeddings are similar if the users who post in them are similar.
-This dataset is necessary to cluster our communities by thematics. 
-
-Similar to our 2 other datasets, we have filtered it to the most active ones. We still need to decide which threshold we will use to filter it. For now, we kept the 3000 most active subreddits. There is a double advantage for us to filter the dataset : first, better manage the size, and secondly, remove most of the subreddits that are not in our other datasets (we still need to do a finer filtering).
-
-We then used the K-means method to define our clusters using the following method : 
-1. choose k and place k centroids at random 
-2. Assign each subreddit to its nearest centroid.
-3. Update each centroid to the mean of its assigned points.
-4. Repeat 2-3 until assignments stop changing.
-
-To check that our method was working, we took the 30 most active and a random sample of 10 subreddits per cluster and checked that logical communities have been formed.
-We got the best results with k = 25.
-
-## Network visualisation Methods
- 
- The following procedure is gonna be used for the visualisation of the network
-
-### 1. Visual encoding
-
-| Data | Visual channel | Suggestion |
-|---|---|---|
-| Subreddit | Node | Filtered to active subreddits |
-| Hyperlink(s) A→B | Directed and curved edge | Aggregate all links A→B into one weighted edge |
-| Negativity of a subreddit | Node colour | Sequential red colormap (`Reds`) based on normalised negativity |
-| Activity (number of links) | Node size | Use √ or log scaling, or a few huge subreddits dominate |
-| Number of links A→B | **Option 1:** Edge opacity<br>**Option 2:** Edge width | Log-scaled |
-| Negativity of A→B | **Option 1:** Edge colour (binary)<br>**Option 2:** Edge colour (gradient) | **Option 1:** Red for mostly negative (threshold tbd), grey otherwise<br>**Option 2:** Sequential red colormap |
-| Theme / community | Node position (clusters) and outline colour | |
-| Clusters | Node | |
-| *(optional)* Epidemic state (S/I/R) | Node colour (categorical) | Used for the epidemiology part |
-
-### 2. Measuring negativity
-
-The normalised negativity of subreddit $i$, with $N_i$ outgoing links of which $k_i$ are negative, is:
-
-$$\hat p_i = \frac{k_i}{N_i}$$
-
-For small $N_i$ this gets very noisy: the smaller $N_i$, the larger the impact of one more or one less negative link (a subreddit with 1 link that happens to be negative gets 100%).
-
-A standard fix is *Bayesian smoothing* with a Beta prior centred on the global negative rate $\bar p$:
-
-$$\tilde p_i = \frac{k_i + \alpha}{N_i + \alpha + \beta}, \qquad \frac{\alpha}{\alpha+\beta} = \bar p$$
-
-With few links, $\tilde p_i$ is pulled toward $\bar p$. With many links, it approaches $\hat p_i$.
-
-### 3. Graph type: directed, curved, weighted
-
-- Weighted graph: [example](https://hyperskill.org/learn/step/5645)
-- Directed graph with curved edges: [example](https://www.cs.emory.edu/~cheung/Courses/253/Syllabus/Graph/di-graph.html)
-
-### 4. Reducing clutter
-
-#### 4.1 Activity threshold (fewer nodes)
-Remove subreddits below a certain number of edges (links sent + links received).
-
-#### 4.2 Node layout (overcrowding)
-There are multiple methods, but the best one seems to be *ForceAtlas2*. It is a force-directed layout: edges are modelled as springs, nodes as repelling charges, and the energy is minimised. It is usually the best choice for social networks since it spreads hubs apart and gives clearer community clusters.
-
-- Repulsion: $F_r = k_r \frac{(\deg_i+1)(\deg_j+1)}{d}$
-- Attraction: $F_a = d$
-
-**Alternative:** an embedding-based layout. The clusters are projected to 2D with t-SNE or UMAP and used as node positions. Position then means "topically similar" rather than "linked".
-
-#### 4.3 Edge filtering (hairball)
-Remove edges, either by keeping a maximum number per node (the $k$ heaviest edges) or, probably better, by keeping a fixed percentage of each node's edges (proportional $k$).
-
-#### 4.4 Edge bundling (hairball)
-Bundle similar edges together into "cables": `hammer_bundle` from datashader ([kernel density edge bundling](https://webspace.science.uu.nl/~telea001/InfoVis/KDEEB)).
-
-### 5. Showing the spread of negativity over time
-
-#### 5.1 Time series
-Global time series of negativity with markers at moderation events, then time series per theme or cluster.
-
-#### 5.2 Network snapshots
-Two options, both with the **same layout in every frame**, and each frame averaged over a week, month or quarter:
-- **Grid:** one panel per period
-- **Animation:** one frame at a time (matplotlib `FuncAnimation` or plotly frames with a time slider)
-
-### 6. Tools
+## Tools
 
 | Tool | Use |
 |---|---|
-| **Gephi** | Desktop app for exploration (uses *ForceAtlas2* layout) |
-| **pandas + networkx** | Library for building the graph |
-| **matplotlib / plotly / pyvis** | Library for static figures and animation |
-| **datashader** | Library for edge bundling (`hammer_bundle`) |
-
-
-## Proposed timeline & organization
-
-| **Timeline** |               **Organization**               |      **Milestones**      |
-|--------------|----------------------------------------------|--------------------------|
-| 13/11        | visualization of network                     |                          |
-| 20/11        | visualization of network                     |                          |
-| 27/11        | visualisation of network/moderation analysis | visualization of network |
-| 04/12        | moderation analysis/data story               | moderation analysis      |
-| 11/12        | data story/readme                            | data story and readme    |
-| 14-18/12     | last details                                 |                          |
-
-Remark : if we are faster than this proposed organization, we can add the optionnal part.
+| pandas, NumPy | Data processing |
+| SciPy, statsmodels | Statistics |
+| scikit-learn, umap-learn | Clustering and node positions |
+| networkx | Graph and ForceAtlas2 layout |
+| Matplotlib, Plotly | Charts |
+| 3d-force-graph, three.js | 3-D network graph |
+| Twine (SugarCube) | Data story website |

@@ -1,7 +1,7 @@
 stop,asset,question,section,files
 1_shouting_mountains,lorenz_negative_links,What share of all negative links comes from the loudest 1 % of communities?,1.2,"lorenz_negative_links.html, lorenz_negative_links.png, lorenz_negative_links.csv"
 1_shouting_mountains,reactors_vs_triggers,Is r/the_donald a Reactor or a Target?,1.3,"reactors_vs_triggers.html, reactors_vs_triggers.png, reactors_vs_triggers.csv"
-1_shouting_mountains,counts_vs_share,Number of negative links vs share of negative links,1.6,"counts_vs_share.html, counts_vs_share.png, counts_vs_share.csv"
+1_shouting_mountains,counts_vs_share,Number of negative links vs share of negative links,1.5,"counts_vs_share.html, counts_vs_share.png, counts_vs_share.csv"
 2_storm_valley,who_joins_storms,Who joins the pile-ons?,2.3,"who_joins_storms.html, who_joins_storms.png, who_joins_storms.csv"
 2_storm_valley,average_storm,How long does a storm last?,2.2,"average_storm.html, average_storm.png, average_storm.csv"
 2_storm_valley,storms_per_target,Do storms hit the same targets again?,2.3,"storms_per_target.html, storms_per_target.png, storms_per_target.csv"
