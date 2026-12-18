@@ -123,7 +123,7 @@ index
 
 :: Methods {"position":"650,525","size":"100,100"}
 <<vnscene "assets/images/house.jpg" $dor "right">>
-<<vndialogue "Dorada" "Here is each method we used, go to our github repository for more information./n Data: we used the Reddit hyperlink dataset from Stanford (SNAP), which lists links between communities from 2014 to 2017 and says whether each post is negative or not./nCleaning: we kept the roughly 3,000 most active communities, because a share based on a few links means little. /n Groups of communities: we grouped communities that share the same users with k-means, then named each group by hand./n Reactors and Targets: a community stands out when its share of negative links, written or received, is at least 1.5 times the average and too high to be luck./n Storms: we looked for weeks when a community received far more negative links than in the 8 weeks before, from at least 3 different communities./n Shuffle test: we shuffled the dates or the moods of the posts 1,000 times, and trusted a pattern only if it was stronger in the real data than in the shuffled data. /n Bans: we compared the communities around a banned one with similar communities that had no link with it, 12 weeks before and 12 weeks after./n Election: we compared political communities with similar non-political ones, during the campaign and one year earlier">>
+<<vndialogue "Dorada" "Here is each method we used, go to our github repository for more information.\n Data: we used the Reddit hyperlink dataset from Stanford (SNAP), which lists links between communities from 2014 to 2017 and says whether each post is negative or not.\n Cleaning: we kept the roughly 3,000 most active communities, because a share based on a few links means little. \n Groups of communities: we grouped communities that share the same users with k-means, then named each group by hand.\n Reactors and Targets: a community stands out when its share of negative links, written or received, is at least 1.5 times the average and too high to be luck.\n Storms: we looked for weeks when a community received far more negative links than in the 8 weeks before, from at least 3 different communities.\n Shuffle test: we shuffled the dates or the moods of the posts 1,000 times, and trusted a pattern only if it was stronger in the real data than in the shuffled data.\n Bans: we compared the communities around a banned one with similar communities that had no link with it, 12 weeks before and 12 weeks after.\n Election: we compared political communities with similar non-political ones, during the campaign and one year earlier">>
 <div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>><<unlockall>></div>
 
 
@@ -211,7 +211,7 @@ index
 
 :: StormsQ2 {"position":"1025,150","size":"100,100"}
 <<vnscene $bg $dor "right">>
-<<vndialogue "Dorada" "HOw fast does a storm calm down?">>
+<<vndialogue "Dorada" "How fast does a storm calm down?">>
 <div class="choice-list">
 <<answer "About a day" "StormsR2" "yes">>
 <<answer "About a week" "StormsR2" "no">>
@@ -330,7 +330,7 @@ index
 
 :: WaterfallQ3 {"position":"150,525","size":"100,100"}
 <<vnscene $bg $dor "right">>
-<<vndialogue "Dorada" "Did negativity pass along more easily ffrom one community to another during the election than in 2015?">>
+<<vndialogue "Dorada" "Did negativity pass along more easily from one community to another during the election than in 2015?">>
 <div class="choice-list">
 <<answer "Yes, it passed from community to community more often" "WaterfallR3" "no">>
 <<answer "No, but negative posts came more in a row inside each community" "WaterfallR3" "yes">>
