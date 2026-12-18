@@ -36,10 +36,10 @@ index
 
 
 :: BaseCampR1 {"position":"650,25","size":"100,100"}
-<<reveal "none" "Where the anger lives" "The negativity lives in r/A. r/A is reacting to something r/B did, and r/B may never even see the post." "BaseCampEnd" "Continue">>
+<<reveal "assets/charts/base_camp/r1.gif" "Where the anger lives" "The negativity lives in r/A. r/A is reacting to something r/B did, and r/B may never even see the post." "BaseCampEnd" "Continue">>
 
 
-:: Caves {"position":"150,275","size":"100,100"}
+:: Caves {"position":"400,275","size":"100,100"}
 <<set $bg to "assets/images/cave.jpg">>
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "Here's the big question. When one community posts negative comments, does that cause more anger?" "r/B posts an negative link about r/C. In the following days, do other communities post negative links about r/B more than usual?">>
@@ -49,7 +49,7 @@ index
 </div>
 
 
-:: CavesEnd {"position":"900,275","size":"100,100"}
+:: CavesEnd {"position":"1150,275","size":"100,100"}
 <<set $done.caves to true>>
 <<vnscene $bg $dor "right">>
 <<vndialogue "Swadaders" "Chains happen by accident all the time!" "Dorada::We shuffled the times of all links. If something happens much more in the real data than in the shuffled data, it's real." "Dorada::In conclusion, chains are a trick, Shouting back is real but rare and the negativity does not stay.">>
@@ -57,7 +57,7 @@ index
 <div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
 
 
-:: CavesQ2 {"position":"400,275","size":"100,100"}
+:: CavesQ2 {"position":"650,275","size":"100,100"}
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "If A shouts at B, does B shout back?">>
 <div class="choice-list">
@@ -66,31 +66,32 @@ index
 </div>
 
 
-:: CavesQ3 {"position":"650,275","size":"100,100"}
+:: CavesQ3 {"position":"900,275","size":"100,100"}
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "r/A has just posted an angry link about r/B. Is r/A's next link, about any community at all, also more likely to be angry?">>
 <div class="choice-list">
-<<answer "Yes: once angry, r/A stays angry for a while" "CavesR3" "tbd">>
-<<answer "No: r/A's next link is as calm as usual" "CavesR3" "tbd">>
+<<answer "Yes: once angry, r/A stays angry for a while" "CavesR3" "no">>
+<<answer "No: r/A's next link is as calm as usual" "CavesR3" "yes">>
 </div>
 
 
-:: CavesR1 {"position":"275,275","size":"100,100"}
+:: CavesR1 {"position":"525,275","size":"100,100"}
 <<reveal "assets/charts/echo_caves/passing_it_on.html" "Passing it on: real vs shuffled" "We can see that other do not attack B nore than by chance. The only significant data is on the first day but attacks on B are almost as frequent the day before (3.1%). So there are no reaction." "CavesQ2" "Next question" "To know what chance alone would give, we shuffled which posts are negative 1,000 times, keeping how much each community posts, and how many of its posts are negative, every month. The grey zone covers 95 % of those shuffles: a dot inside it is no more than chance. We also looked at the days before r/B's post: if the attacks were already as frequent, its post is probably not the cause.">>
 
 
-:: CavesR2 {"position":"525,275","size":"100,100"}
+:: CavesR2 {"position":"775,275","size":"100,100"}
 <<reveal "assets/charts/echo_caves/shouting_back.html" "Shouting back: real vs shuffled" "All the real data points are in the confidence interval. Therefore, B does not shout back, if it is responding, it is by chance." "CavesQ3" "Next question" "Same test as passing it on: a dot inside the grey zone is no more than chance. The scale on the left compares with chance, it is not the share of attacks that get an answer: +9.9 % means 0.67 % of attacks answered instead of 0.61 %. The zone is wide because answers are very rare, so a few more or fewer change a lot. The 7-day dot is close to the edge, so we stay careful.">>
 
 
-:: CavesR3 {"position":"775,275","size":"100,100"}
-<<reveal "assets/charts/echo_caves/YOUR_FILE.html" "Staying angry: real vs shuffled" "Your explanation of the result." "CavesEnd" "Continue" "Negative posts often follow each other, but this does not prove that a bad mood lasts: some communities are simply negative more often than others. The shuffle keeps each community's usual level for every month, so it shows what habit alone gives. The real data is only about 1 % above it, and every dot stays inside the grey zone.">>
+:: CavesR3 {"position":"1025,275","size":"100,100"}
+<<reveal "assets/charts/echo_caves/staying_negative.html" "Staying negative: real vs shuffled" "Your explanation of the result." "CavesEnd" "Continue" "Negative posts often follow each other, but this does not prove that a bad mood lasts: some communities are simply negative more often than others. The shuffle keeps each community's usual level for every month, so it shows what habit alone gives. The real data is only about 1 % above it, and every dot stays inside the grey zone.">>
 
 
-:: Celebration {"position":"25,525","size":"100,100"}
+:: Celebration {"position":"275,525","size":"100,100"}
 <<set $bg to "assets/images/clearing.jpg">>
+<<set $dor to "assets/images/dorADA_jumping.png">>
 <<vnscene $bg $dor "right">>
-<<vndialogue "Dorada" "We did it! So, how does negativity spread on Reddit? ?????" "Swadaders::Bah! You checked everything… I'll get you next time!">>
+<<vndialogue "Dorada" "We did it, yeaaaaah !" "So, how does negativity spread on Reddit? ?????" "Swadaders::Bah! You checked everything… I'll get you next time!">>
 <div class="story-note">
 <b>Findings:</b> Anger lives in the writer's community. · A few loud Reactors produce most of it. · It comes in storms. · It does not propagate more than by chance. · Bans didn't calm anyone. · The results of the elections analysis match the previous results.<br>
 <b>Limits:</b> moods come from a classifier and can be wrong; chains are inferred from timing, not proven; most banned communities are missing and the data covers 2014–2017 only; the election is one case study.
@@ -98,12 +99,14 @@ index
 <div class="choice-list"><<link "Continue">><<goto "CelebrationEnd">><</link>></div>
 
 
-:: CelebrationEnd {"position":"150,525","size":"100,100"}
+:: CelebrationEnd {"position":"400,525","size":"100,100"}
 <<vnscene $bg $dor "right">>
+<<set $dor to "assets/images/dorADA_explaining.png">>
+<<vnchartfrom 0 "network_JNT_3d_V4.html" "network of negativity" 0>>
 <<vndialogue "Dorada" "What would you like to do now? You can keep exploring this story, or open the interactive explorer on its own page.">>
 <div class="choice-list choice-big">
 <<link "Stay here: back to the map">><<goto "Map">><</link>>
-<a href="explorer.html" target="_blank" rel="noopener">Go to the other website ↗</a>
+<a href="network_JNT_3d_V4.html" target="_blank" rel="noopener">Go to the other website ↗</a>
 <<link "Methods">><<goto "Methods">><</link>>
 </div>
 
@@ -118,7 +121,7 @@ index
 <div id="lockmsg" class="story-note"></div>
 
 
-:: Methods {"position":"275,525","size":"100,100"}
+:: Methods {"position":"525,525","size":"100,100"}
 <<vnscene "assets/images/house.jpg" $dor "right">>
 <<vndialogue "Dorada" "Methods: data and cleaning, sentiment checks (VADER, LIWC), clusters, burst detection, the shuffle test, the before/after comparison and the election comparison group. [Link to repository and notebook.]">>
 <div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>><<unlockall>></div>
@@ -135,7 +138,7 @@ index
 </div>
 
 
-:: MountainsEnd {"position":"400,150","size":"100,100"}
+:: MountainsEnd {"position":"525,150","size":"100,100"}
 <<set $done.mountains to true>>
 <<vnscene $bg $dor "right">>
 <<vnchartfrom 1 "assets/charts/shouting_mountains/counts_vs_share.html" "Your caption">>
@@ -145,7 +148,7 @@ index
 <div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
 
 
-:: MountainsQ2 {"position":"150,150","size":"100,100"}
+:: MountainsQ2 {"position":"275,150","size":"100,100"}
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "Is r/the_donald a Reactor or a Target?">>
 <div class="choice-list">
@@ -158,29 +161,35 @@ index
 <<reveal "assets/charts/shouting_mountains/lorenz_negative_links.html" "Lorenz curve of negativity links" "The top 1% produce 47% of all negativity links." "MountainsQ2" "Next question" "Communities are lined up from the loudest to the quietest, and the red curve adds up the negative links they write. The faster it climbs, the fewer communities are behind the negativity. The grey curve does the same for all links, with its own ranking: some communities simply post a lot, so what matters is the gap between the two curves. The bottom axis is stretched (log scale) so that the top 1 % is visible">>
 
 
-:: MountainsR2 {"position":"275,150","size":"100,100"}
+:: MountainsR1b {"position":"150,150","size":"100,100"}
+<<vnscene $bg $dor "right">>
+<<vnchart "assets/charts/shouting_mountains/q1_overview.gif|assets/charts/shouting_mountains/q1_subredditdrama.gif" "negativity network| negativity sent by and towards r/subbredditdrama">>
+<<vndialogue "Dorada" "Here is a more concrete example with r/subredditdrama : we can see by comparing the general network and just this community that a big part of negativity comes from it.">>
+<div class="choice-list"><<link "Next question">><<goto "MountainsQ2">><</link>></div>
+
+
+:: MountainsR2 {"position":"400,150","size":"100,100"}
 <<reveal "assets/charts/shouting_mountains/reactors_vs_targets.html" "Reactors vs Targets" "r/the_donald is a Reactor ! It writes 19.7% of negative links and receive 16.9%." "MountainsEnd" "Continue" "A share based on a few links means little, so we only show communities with at least 100 links written and 100 received. A community gets a colour when its share of negative links is at least 1.5 times the average (12.3 %) and too high to be luck. r/the_donald passes that bar for what it writes, but not for what it receives. Both axes are stretched (log scale).">>
 
 
 :: Start {"position":"400,25","size":"100,100"}
 <<set $bg to "assets/images/clearing.jpg">>
 <<vnscene $bg $dor "right">>
+<<vnchartfrom 1 "assets/charts/base_camp/overview.gif" "Network of neagtivity" 1>>
 <<vndialogue "Dorada" "Hola, soy Dorada! Today, we're gonna explore the fantastic world of Reddit's negativity !" "Communities on Reddit keep getting negative at each other. Where does the negativity come from? Does it spread? Can anyone stop it?"
 "Let's find out together. I'll ask, you guess, and the data decides!">>
 <div class="choice-list"><<link "Let's go!">><<goto "BaseCamp">><</link>></div>
 
 
-:: Storms {"position":"525,150","size":"100,100"}
+:: Storms {"position":"650,150","size":"100,100"}
 <<set $bg to "assets/images/storm.jpg">>
 <<vnscene $bg $dor "right">>
-<<vndialogue "Dorada" "Sometimes lots of communities get negative at the same target all at once. We call that a storm!" "Who joins the storms?">>
-<div class="choice-list">
-<<answer "Different communities every time" "StormsR1" "yes">>
-<<answer "The same few Reactors again and again" "StormsR1" "no">>
-</div>
+<<vnchartfrom 1 "assets/charts/stormy_waters/storm_donald.gif" "storm on r/the_donald on the 21th of November 2016" 1>>
+<<vndialogue "Dorada" "Sometimes lots of communities get negative at the same target all at once. We call that a storm!" "Here you have the example of the storm happening on r/the_donald, one of the biggest storms happening during the presidential campaign of 2016.">>
+<div class="choice-list"><<link "Next">><<goto "StormsQ1">><</link>></div>
 
 
-:: StormsEnd {"position":"25,275","size":"100,100"}
+:: StormsEnd {"position":"275,275","size":"100,100"}
 <<set $done.storms to true>>
 <<vnscene $bg $dor "right">>
 <<vnchartfrom 1 "assets/charts/stormy_waters/real_vs_shuffled_storms.html" "Your caption">>
@@ -190,7 +199,17 @@ index
 <div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
 
 
-:: StormsQ2 {"position":"775,150","size":"100,100"}
+:: StormsQ1 {"position":"900,150","size":"100,100"}
+<<set $bg to "assets/images/storm.jpg">>
+<<vnscene $bg $dor "right">>
+<<vndialogue "Dorada""Who joins the storms?">>
+<div class="choice-list">
+<<answer "Different communities every time" "StormsR1" "yes">>
+<<answer "The same few Reactors again and again" "StormsR1" "no">>
+</div>
+
+
+:: StormsQ2 {"position":"1025,150","size":"100,100"}
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "How long does a typical storm last?">>
 <div class="choice-list">
@@ -200,7 +219,7 @@ index
 </div>
 
 
-:: StormsQ3 {"position":"1025,150","size":"100,100"}
+:: StormsQ3 {"position":"25,275","size":"100,100"}
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "Do storms hit new targets each time, or the same ones again and again?">>
 <div class="choice-list">
@@ -209,15 +228,15 @@ index
 </div>
 
 
-:: StormsR1 {"position":"650,150","size":"100,100"}
+:: StormsR1 {"position":"775,150","size":"100,100"}
 <<reveal "assets/charts/stormy_waters/who_joins_storms.html" "Top storms and who joined them" "Here we see the 30 biggest storms qnd the communities that joined at least 2 of them. 2 Storms share 6% of their joiners on average, against 8% if joiners were drawn at random. So we see that the communities who join the storms are different each time. " "StormsQ2" "Next question" "A storm is a time when a community gets far more negative links than in the 8 weeks before: at least 5 in a week, from at least 3 communities, with none of them sending half. Each column is one of the 30 biggest storms, and an orange square means that the community joined it. To see if the crowd repeats, we compare the storms two by two, then do the same with crowds drawn at random.">>
 
 
-:: StormsR2 {"position":"900,150","size":"100,100"}
+:: StormsR2 {"position":"1150,150","size":"100,100"}
 <<reveal "assets/charts/stormy_waters/average_storm.html" "Average storm, aligned at its peak" "You can see that the storm last significantly only one day on average." "StormsQ3" "Next question" "Storms happened at different dates, so we slide them to put their worst day at 0, then average them day by day. The dotted line is the usual level before the storms, and the pale band holds the middle half of them. The peak falls in about a day, but smaller waves continue. We count a storm from its first to its last day above the usual level, so it lasts longer than its peak.">>
 
 
-:: StormsR3 {"position":"1150,150","size":"100,100"}
+:: StormsR3 {"position":"150,275","size":"100,100"}
 <<reveal "assets/charts/stormy_waters/storms_per_target.html" "Number of storms per target" "53 of 133 targets were hit more than once, and they got 64% of all 223 storms !" "StormsEnd" "Continue" "Each bar counts the storms that hit one community between 2014 and 2017. Unusual weeks close to each other count as one storm, so a long storm is not counted twice. Only the 15 most hit communities are drawn. Large communities are linked to more often, so they also have more chances to be hit.">>
 
 
@@ -245,7 +264,7 @@ index
 </div>
 
 
-:: Tower {"position":"1025,275","size":"100,100"}
+:: Tower {"position":"25,400","size":"100,100"}
 <<set $bg to "assets/images/tower.jpg">>
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "Welcome to the Tower! Moderators can ban or silence a community. Does that calm things down?" "Most banned communities are missing from our data. r/publichealthwatch and r/european are the ones we can study." "After r/publichealthwatch was banned or r/european was silenced, what happened to the communities around it?">>
@@ -255,7 +274,7 @@ index
 </div>
 
 
-:: TowerEnd {"position":"275,400","size":"100,100"}
+:: TowerEnd {"position":"525,400","size":"100,100"}
 <<set $done.tower to true>>
 <<vnscene $bg $dor "right">>
 <<vndialogue "Swadaders" "One or two bans? That proves nothing!" "Dorada::You're right this time. It's a small sample, so we say what we saw and don't claim it's a rule.">>
@@ -263,7 +282,7 @@ index
 <div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
 
 
-:: TowerQ2 {"position":"25,400","size":"100,100"}
+:: TowerQ2 {"position":"275,400","size":"100,100"}
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "Why didn't the ban change anything? Think back to Base Camp…">>
 <div class="choice-list">
@@ -272,18 +291,19 @@ index
 </div>
 
 
-:: TowerR1 {"position":"1150,275","size":"100,100"}
+:: TowerR1 {"position":"150,400","size":"100,100"}
 <<reveal "assets/charts/moderators_tower/phw_before_after.html|assets/charts/moderators_tower/european_before_after.html" "r/publichealthwatch|r/european" "There is no significant diminution of the number of negative links after the ban of each of the community." "TowerQ2" "Next question" "Looking only at the red line could mislead us, because all of Reddit may have changed at the same time. So we paired each community with the 3 closest ones in activity and negativity that never linked with the banned one (grey line), and compared how much each group changed. A 95 % range that includes 0 means we see no clear effect. The groups are small, so a small effect could be missed.">>
 
 
-:: TowerR2 {"position":"150,400","size":"100,100"}
+:: TowerR2 {"position":"400,400","size":"100,100"}
 <<reveal "assets/charts/moderators_tower/where_did_the_anger_go.html" "targets after the ban" "The communities just attacked other communities after the banning." "TowerEnd" "Continue" "We took the communities that were negative about the banned one in its last 12 weeks (6 for r/publichealthwatch, 21 for r/european) and counted their negative links, by target, before and after. The bars are numbers, so they also shrink when these communities post less. The percentages above the chart correct for that: the part of their links that is negative stayed about the same.">>
 
 
-:: Waterfall {"position":"400,400","size":"100,100"}
+:: Waterfall {"position":"650,400","size":"100,100"}
 <<set $bg to "assets/images/waterfall.jpg">>
 <<vnscene $bg $dor "right">>
-<<vndialogue "Dorada" "You've visited every stop. Now let's use everything at once on one huge real event: the 2016 US presidential election, from the primaries in February 2016 to the inauguration in January 2017." "How much of the election's political anger came from the 5 loudest political Reactors?">>
+<<vnchartfrom 1 "assets/charts/convergence_waterfalls/intro_left.gif|assets/charts/convergence_waterfalls/intro_right.gif" " Negativity per year around the left side of politics| Negativity per year around the rigt side of politics" 1>>
+<<vndialogue "Dorada" "You've visited every stop. Now let's use everything at once on one huge real event: the 2016 US presidential election, from the primaries in February 2016 to the inauguration in January 2017" "Look at what happened during the campaign on the left and right side of politics. We can visibly see an increase of negativity during 2016." "Now, how much of the election's political anger came from the 5 loudest political Reactors?">>
 <div class="choice-list">
 <<answer "About 30%" "WaterfallR1" "yes">>
 <<answer "About 60%" "WaterfallR1" "no">>
@@ -291,7 +311,7 @@ index
 </div>
 
 
-:: WaterfallEnd {"position":"1150,400","size":"100,100"}
+:: WaterfallEnd {"position":"150,525","size":"100,100"}
 <<set $done.waterfall to true>>
 <<vnscene $bg $dor "right">>
 <<vnchartfrom 1 "assets/charts/convergence_waterfalls/election_timeline.html" "Your caption">>
@@ -301,7 +321,7 @@ index
 <div class="choice-list"><<link "Back to the map">><<goto "Map">><</link>></div>
 
 
-:: WaterfallQ2 {"position":"650,400","size":"100,100"}
+:: WaterfallQ2 {"position":"900,400","size":"100,100"}
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "Which moment set off the biggest storm?">>
 <div class="choice-list">
@@ -311,7 +331,7 @@ index
 </div>
 
 
-:: WaterfallQ3 {"position":"900,400","size":"100,100"}
+:: WaterfallQ3 {"position":"1150,400","size":"100,100"}
 <<vnscene $bg $dor "right">>
 <<vndialogue "Dorada" "Did anger pass along more easily during the election than in 2015?">>
 <div class="choice-list">
@@ -320,15 +340,15 @@ index
 </div>
 
 
-:: WaterfallR1 {"position":"525,400","size":"100,100"}
+:: WaterfallR1 {"position":"775,400","size":"100,100"}
 <<reveal "assets/charts/convergence_waterfalls/political_lorenz_mountains.html" "Lorenz curve: political vs whole dataset" "r/shitliberalssay, r/the_donald, r/publichealthwatch, r/srssucks and r/shitstatistssay wrote 29% of the political negative links, against 20.3% of all political links" "WaterfallQ2" "Next question" "Same curve as in Shouting Mountains, now for political communities from February 2016 to January 2017. To find them, we grouped communities that share the same users and kept the two political groups. The red curve starts later because only 312 communities are in it, so 5 of them already make 1.6 %. The grey curve has many more communities and covers a longer period, so it is only a rough comparison.">>
 
 
-:: WaterfallR2 {"position":"775,400","size":"100,100"}
+:: WaterfallR2 {"position":"1025,400","size":"100,100"}
 <<reveal "assets/charts/convergence_waterfalls/election_storms.html" "Political negativity timeline with key dates" "none of the biggest storms happend after a specific event of the presidential, it was all random. " "WaterfallQ3" "Next question" "The line adds up the negative links received by all political communities each week. A storm hits one community, and its size is how far that community goes above its own usual level. This is why the highest point of the line is not the biggest storm. The circles mark the 6 biggest storms (two share the same week). The last point is low because our period ends in the middle of that week.">>
 
 
-:: WaterfallR3 {"position":"1025,400","size":"100,100"}
+:: WaterfallR3 {"position":"25,525","size":"100,100"}
 <<reveal "assets/charts/convergence_waterfalls/echo_2015_vs_campaign.html" "Real vs shuffled: 2015 vs the campaign" "This is the strongest test of the whole story: if anger ever spreads, it should be here." "WaterfallEnd" "Continue" "Read it like the Echo Caves charts: a dot inside the grey zone is no more than chance. Each column has its own scale, because rare events such as shouting back jump around much more. In the election year, staying negative is above its zone, clearly at 3 and 7 days, only just at 1 day. It suggests that anger lasted a little longer inside a community, not that it passed to others.">>
 
 
@@ -419,10 +439,11 @@ setup.showVNPage = function () {
   $("#vn-root").toggleClass("both", !!other);
   $("#vn-character").toggleClass("dim", leftTalks);
 
-  var ca = setup.vnChartAt;
+    var ca = setup.vnChartAt;
   if (ca) {
-    if (setup.vnIndex >= ca.i && !setup.vnChartOn) { setup.renderChart(ca.f, ca.c); setup.vnChartOn = true; }
-    if (setup.vnIndex < ca.i && setup.vnChartOn) { setup.hideChart(); setup.vnChartOn = false; }
+    var show = setup.vnIndex >= ca.i && (ca.t === null || setup.vnIndex <= ca.t);
+    if (show && !setup.vnChartOn) { setup.renderChart(ca.f, ca.c); setup.vnChartOn = true; }
+    if (!show && setup.vnChartOn) { setup.hideChart(); setup.vnChartOn = false; }
   }
 };
 
@@ -448,13 +469,33 @@ Macro.add("vndialogue", { handler: function () {
 }});
 
 setup.hideChart = function () {
-  $("#vn-chart").removeClass("visible multi multi3").empty();
+  $("#vn-chart").removeClass("visible multi multi3 stacked").empty();
 };
 
 setup.chartAutoFit = false;   /* false = charts scroll when too big, true = they are shrunk to fit */
 
+setup.chartVW = 1000;   /* width (px) each chart is drawn at when two are shown, then shrunk to fit its cell */
+setup.chartVH = 450;    /* minimum height (px) of a chart drawn in a shared panel */
+
+setup.scaleCharts = function () {
+  $("#vn-chart.multi iframe").each(function () {
+    var fr = this, cell = fr.parentNode;
+    var cw = cell.clientWidth, ch = cell.clientHeight - 30;
+    if (!cw || !ch) { return; }
+    var k = Math.min(cw / setup.chartVW, ch / setup.chartVH, 1);
+    fr.style.setProperty("width", (cw / k) + "px", "important");
+    fr.style.setProperty("height", (ch / k) + "px", "important");
+    fr.style.setProperty("transform", "scale(" + k + ")", "important");
+    fr.style.setProperty("transform-origin", "0 0", "important");
+  });
+};
+$(window).on("resize", function () { setup.scaleCharts(); });
+
 setup.renderChart = function (fileArg, capArg) {
-  var files = String(fileArg || "").split("|").map(function (s) { return s.trim(); }).filter(Boolean);
+  var fa = String(fileArg || "");
+  var stacked = /^v:/i.test(fa);          /* "v:a.gif|b.gif" puts the two one above the other */
+  if (stacked) { fa = fa.slice(2); }
+  var files = fa.split("|").map(function (s) { return s.trim(); }).filter(Boolean);
   if (files.length === 1 && files[0] === "none") { setup.hideChart(); return; }
   var caps = String(capArg || "").split("|");
   if (!files.length) { files = [""]; }
@@ -467,25 +508,24 @@ setup.renderChart = function (fileArg, capArg) {
     return '<div class="chart-cell">' + body + '<div class="chart-cap">' + c + '</div></div>';
   }).join("");
   $("#vn-chart").html(html).css("--n", files.length)
-    .toggleClass("multi", files.length > 1).toggleClass("multi3", files.length > 2).addClass("visible");
-  if (setup.chartAutoFit) {
+    .toggleClass("multi", files.length > 1).toggleClass("multi3", files.length > 2)
+    .toggleClass("stacked", stacked && files.length > 1).addClass("visible");
+  if (setup.chartAutoFit && files.length === 1) {
     $("#vn-chart iframe").each(function () {
       var fr = this;
-      $(fr).on("load", function () {
-        setup.fitChart(fr);
-        setTimeout(function () { setup.fitChart(fr); }, 500);
-      });
+      $(fr).on("load", function () { setup.fitChart(fr); setTimeout(function () { setup.fitChart(fr); }, 500); });
     });
   }
+  setup.scaleCharts();
 };
 
 Macro.add("vnchart", { handler: function () {
   setup.renderChart(this.args[0], this.args[1]);
 }});
 
-/* <<vnchartfrom 1 "files" "captions">> : the chart appears from the 2nd line of the dialogue (0 = first line) */
 Macro.add("vnchartfrom", { handler: function () {
-  setup.vnChartAt = { i: Number(this.args[0]) || 0, f: this.args[1], c: this.args[2] || "" };
+  setup.vnChartAt = { i: Number(this.args[0]) || 0, f: this.args[1], c: this.args[2] || "",
+                      t: (this.args.length > 3 ? Number(this.args[3]) : null) };
   setup.vnChartOn = false;
 }});
 
@@ -753,3 +793,10 @@ summary{cursor:pointer;color:var(--accent);font-weight:700}
 
 .choice-big{flex-direction:column;align-items:stretch;max-width:420px}
 .choice-big a{padding:12px 18px;font-size:1.05rem;text-align:center}
+
+.chart-scroll .chart-img[src$=".gif"]{width:100%;height:100%;object-fit:contain}
+
+/* Two charts: optional stacked layout, and images/GIFs fit their cell */
+#vn-chart.visible.multi.stacked { grid-template-columns: 1fr; grid-template-rows: repeat(var(--n, 2), 1fr); }
+#vn-chart.multi .chart-scroll { overflow: hidden; }
+#vn-chart.multi .chart-scroll .chart-img { width: 100%; height: 100%; object-fit: contain; }
