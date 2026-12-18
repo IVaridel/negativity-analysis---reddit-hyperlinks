@@ -1,13 +1,11 @@
 """Time-windowed negativity networks between clusters and subreddits (dashboard builder).
 
 Builds on
-  - Nico's notebooks (Nico part/): k = 25 k-means on the top-3000 most active subreddits,
-    hand-written cluster names, merged communities (Gaming1..4 -> Gaming), windowed
-    community-to-community edge counts;
+  - Nico's work (Test_cluster_k_means.ipynb): k = 25 k-means on the top-3000 most active subreddits
+    (subreddit_clusters_k25.csv, next to this file), hand-written cluster names, merged
+    communities (Gaming1..4 -> Gaming), windowed community-to-community edge counts;
   - functions.py (fn): fn.find_clusters (k-means on L2-normalised embeddings),
-    fn.load_embeddings, fn.cluster_palette, fn.MODERATION_EVENTS;
-  - network_viz.py (nv): nv.load_links, nv.beta_prior / nv.smoothed_share (empirical-Bayes
-    negativity), nv.embedding_layout (UMAP), nv.normalise_layout.
+    fn.load_embeddings, fn.cluster_palette, fn.MODERATION_EVENTS (in src/scripts/).
 
 Three views, each available as a network and as a heatmap, for any window size
 (week / month / quarter / year) and any date range:
@@ -18,14 +16,14 @@ Three views, each available as a network and as a heatmap, for any window size
 
 The data is aggregated in Python (one row per window x source x target) and written,
 with network_JNT_3d_template.html (3-D network + heatmap), to ONE standalone HTML file,
-results/network_JNT_3d_<VERSION>.html: no Jupyter kernel is needed to move the slider or
-change the window size. Bump VERSION for every change; older versions' files stay frozen.
-The 2-D x/y positions in the payload are no longer drawn (the 2-D page was retired in V2).
+src/models/network_JNT_3d_<VERSION>.html: no Jupyter kernel is needed to move the slider or
+change the window size. The 2-D x/y positions in the payload are not drawn.
 """
 from __future__ import annotations
 
 import json
 import re
+import sys
 import textwrap
 from pathlib import Path
 
@@ -37,16 +35,16 @@ from sklearn.manifold import MDS
 from sklearn.metrics.pairwise import cosine_distances
 from sklearn.preprocessing import normalize
 
-import functions as fn
-import network_viz as nv
-
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "scripts"))   # functions.py is shared with the analysis notebooks
+import functions as fn
+
 TEMPLATE = HERE / "network_JNT_3d_template.html"   # the (only) dashboard: 3-D network + heatmap
-VERSION = "V4"   # bump for every change; results/network_JNT_3d_<VERSION>.html of older versions are kept frozen
+VERSION = "V4"   # part of the file name of the written page
 
 FREQS = {"W": "Week", "M": "Month", "Q": "Quarter", "Y": "Year"}
 
-# Nico's names for the k = 25 clusters (Nico part/cluster_negativity_network.ipynb)
+# Nico's names for the k = 25 clusters
 COMMUNITY_NAMES = {
     0: "Tech", 1: "World news & regions", 2: "Gaming1", 7: "Gaming2", 12: "Gaming3",
     23: "Gaming4", 3: "Personal & mental health", 4: "Viral / default content",
@@ -57,6 +55,50 @@ COMMUNITY_NAMES = {
     18: "US cities & outdoors", 22: "Q&A & storytelling",
     5: "Other1", 17: "Other2", 19: "Other3", 24: "Other4",
 }
+
+
+LINK_COLUMNS = ["SOURCE_SUBREDDIT", "TARGET_SUBREDDIT", "POST_ID", "TIMESTAMP",
+                "LINK_SENTIMENT"]
+
+
+# --------------------------------------------------------------------------
+# Data and negativity
+# --------------------------------------------------------------------------
+def load_links(data_dir, columns=LINK_COLUMNS) -> pd.DataFrame:
+    """Body + title hyperlinks with only the columns the graph needs (faster, smaller)."""
+    data_dir = Path(data_dir)
+    parts = [
+        pd.read_csv(data_dir / f"soc-redditHyperlinks-{loc}.tsv", sep="\t",
+                    usecols=columns, parse_dates=["TIMESTAMP"])
+        for loc in ("body", "title")
+    ]
+    return fn.fuse_og_datasets(*parts)
+
+
+def beta_prior(k: pd.Series, n: pd.Series, min_n: int = 20,
+               default_strength: float = 20.0) -> tuple[float, float]:
+    """Empirical-Bayes Beta(alpha, beta) prior for per-subreddit negative shares.
+
+    Mean = global negative rate p_bar = sum(k) / sum(n). Strength alpha + beta is
+    estimated by the method of moments from subreddits with n >= min_n: the spread of
+    their raw shares minus the binomial noise expected from their sizes. Falls back to
+    `default_strength` if the spread is not larger than the noise.
+    """
+    p_bar = k.sum() / n.sum()
+    big = n >= min_n
+    p_hat = k[big] / n[big]
+    noise = (p_bar * (1 - p_bar) / n[big]).mean()
+    between_var = p_hat.var() - noise
+    if big.sum() < 10 or between_var <= 0:
+        strength = default_strength
+    else:
+        strength = max(p_bar * (1 - p_bar) / between_var - 1, 1.0)
+    return p_bar * strength, (1 - p_bar) * strength
+
+
+def smoothed_share(k, n, alpha: float, beta: float):
+    """(k + alpha) / (n + alpha + beta): pulled toward the prior mean when n is small."""
+    return (k + alpha) / (n + alpha + beta)
 
 
 # --------------------------------------------------------------------------
@@ -134,6 +176,42 @@ def aggregate(src: np.ndarray, dst: np.ndarray, win: np.ndarray,
 # --------------------------------------------------------------------------
 # Layouts
 # --------------------------------------------------------------------------
+def embedding_layout(G: nx.Graph, emb: pd.DataFrame, seed: int = 42,
+                     n_neighbors: int = 15, min_dist: float = 0.3) -> dict:
+    """2-D UMAP of the graph nodes' embeddings: position = audience similarity.
+
+    Nodes without an embedding are placed at the weighted mean of their neighbours
+    (or the centre if they have none), so they are drawn but clearly not 'topical'.
+    """
+    import umap
+
+    e = emb.set_index("subreddit")
+    have = [n for n in G.nodes if n in e.index]
+    xy = umap.UMAP(n_components=2, metric="cosine", n_neighbors=n_neighbors,
+                   min_dist=min_dist, random_state=seed).fit_transform(e.loc[have])
+    pos = dict(zip(have, xy))
+    centre = xy.mean(axis=0)
+    for n in G.nodes:
+        if n in pos:
+            continue
+        nb = [(m, G.get_edge_data(n, m, G.get_edge_data(m, n, {})).get("weight", 1))
+              for m in nx.all_neighbors(G, n) if m in pos]
+        if nb:
+            w = np.array([x[1] for x in nb], float)
+            pos[n] = np.average([pos[m] for m, _ in nb], axis=0, weights=w)
+        else:
+            pos[n] = centre
+    return pos
+
+
+def normalise_layout(pos: dict) -> dict:
+    """Rescale positions to [-1, 1] on the larger axis (keeps aspect ratio)."""
+    xy = np.array(list(pos.values()), float)
+    c = (xy.max(0) + xy.min(0)) / 2
+    s = (xy.max(0) - xy.min(0)).max() / 2 or 1
+    return {n: (np.asarray(p) - c) / s for n, p in pos.items()}
+
+
 def mds_layout(vectors: np.ndarray, seed: int = 42, dim: int = 2) -> np.ndarray:
     """Metric MDS (dim = 2 or 3) of cosine distances: close = similar audience (embedding)."""
     if len(vectors) <= 1:
@@ -150,7 +228,7 @@ def centroid_layout(community: pd.Series, emb: pd.DataFrame, dim: int = 2) -> di
     lab = community.reindex(e.index.intersection(community.index)).to_numpy()
     names = sorted(community.unique())
     cent = np.vstack([X[lab == c].mean(axis=0) for c in names])
-    return nv.normalise_layout(dict(zip(names, mds_layout(cent, dim=dim))))
+    return normalise_layout(dict(zip(names, mds_layout(cent, dim=dim))))
 
 
 def spread_radially(xy: np.ndarray, r_min: float = 0.1, r_max: float = 0.6) -> np.ndarray:
@@ -198,7 +276,7 @@ def _records(links: pd.DataFrame, src_id: pd.Series, dst_id: pd.Series,
 
 
 def _priors(rec: np.ndarray, n_nodes: int, within: bool) -> dict:
-    """Empirical-Bayes Beta priors (nv.beta_prior) from whole-period totals of this view.
+    """Empirical-Bayes Beta priors (beta_prior) from whole-period totals of this view.
 
     edge: shares of (source, target) pairs between different nodes;
     node: shares of links each node SENDS to other nodes in the view.
@@ -209,12 +287,12 @@ def _priors(rec: np.ndarray, n_nodes: int, within: bool) -> dict:
     between = df[df["s"] != df["d"]]
     e = between.groupby(["s", "d"])[["n", "k"]].sum()
     nd = between.groupby("s")[["n", "k"]].sum()
-    a_e, b_e = nv.beta_prior(e["k"], e["n"])
-    a_n, b_n = nv.beta_prior(nd["k"], nd["n"], min_n=20 if n_nodes > 30 else 5)
+    a_e, b_e = beta_prior(e["k"], e["n"])
+    a_n, b_n = beta_prior(nd["k"], nd["n"], min_n=20 if n_nodes > 30 else 5)
     pri = {"edge": [a_e, b_e], "node": [a_n, b_n]}
     if within:
         w = df[df["s"] == df["d"]].groupby("s")[["n", "k"]].sum()
-        pri["within"] = list(nv.beta_prior(w["k"], w["n"], min_n=5))
+        pri["within"] = list(beta_prior(w["k"], w["n"], min_n=5))
     return pri
 
 
@@ -263,7 +341,7 @@ def top_view(links: pd.DataFrame, community: pd.Series, emb: pd.DataFrame, colou
     G.add_nodes_from(top)
     pairs = L.groupby(["SOURCE_SUBREDDIT", "TARGET_SUBREDDIT"]).size()
     G.add_weighted_edges_from((a, b, w) for (a, b), w in pairs.items())
-    pos = nv.normalise_layout(nv.embedding_layout(G, emb))
+    pos = normalise_layout(embedding_layout(G, emb))
     nodes = [{"id": n, "label": n, "community": community.get(n, "no cluster"),
               "colour": colours.get(community.get(n), "#999999"), "kind": "sub",
               "x": float(pos[n][0]), "y": float(pos[n][1]), "activity": int(act[n]),
@@ -353,14 +431,12 @@ def build_payload(links: pd.DataFrame, community: pd.Series, emb: pd.DataFrame, 
 
 def write_dashboard(payload: dict, out_dir, version: str = VERSION,
                     template: Path = TEMPLATE, start: dict | None = None) -> Path:
-    """Write results/network_JNT_3d_<version>.html (payload + template); returns the path.
+    """Write <out_dir>/network_JNT_3d_<version>.html (payload + template); returns the path.
 
-    Only the latest version's code is kept; files of older versions are left untouched
-    (frozen), so they can still be opened. The payload needs 3-D positions
-    (add_3d_positions).
+    The payload needs 3-D positions (add_3d_positions, add_top_layouts).
     `start` optionally sets the opening state of the page (any key of the template's `S`,
     e.g. {"view": "zoom", "cluster": "Politics (right)", "freq": "W"}); without it the page
-    opens as before (clusters view, monthly).
+    opens on the clusters view, monthly.
     """
     path = Path(out_dir) / f"network_JNT_3d_{version}.html"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -371,15 +447,6 @@ def write_dashboard(payload: dict, out_dir, version: str = VERSION,
             .replace("/*__DATA__*/null", json.dumps(payload, separators=(",", ":"))))
     path.write_text(html, encoding="utf-8")
     return path
-
-
-def load_dashboard_data(path) -> dict:
-    """The payload (`const DATA = {...}`) embedded in a written dashboard, e.g.
-    results/network_JNT_3d_V3.html, so its views can be reused (view_edges, within_between)
-    without rebuilding them."""
-    html = Path(path).read_text(encoding="utf-8")
-    start = html.index("const DATA = ") + len("const DATA = ")
-    return json.JSONDecoder().raw_decode(html, start)[0]
 
 
 # --------------------------------------------------------------------------
@@ -424,7 +491,7 @@ def add_3d_positions(payload: dict, community: pd.Series, emb: pd.DataFrame,
     """Add x3, y3, z3 to every node of every view (in place; returns the payload).
 
     clusters  3-D MDS of community centroid embeddings
-    top       not here: add_top_layouts (fixed layout choices, V4)
+    top       not here: add_top_layouts (fixed layout choices)
     zoom      inner subreddits: 3-D MDS of their embeddings, spread inside a ball of
               radius 0.65; collapsed communities on the unit sphere, on the side where they
               are in the 3-D cluster layout.
@@ -466,7 +533,7 @@ def view_edges(view: dict, payload: dict, freq: str = "M") -> pd.DataFrame:
     df["target"] = np.asarray(ids)[df["d"]]
     a, b = view["prior"]["edge"]
     df["share"] = df["negative"] / df["links"]
-    df["share_smoothed"] = nv.smoothed_share(df["negative"], df["links"], a, b)
+    df["share_smoothed"] = smoothed_share(df["negative"], df["links"], a, b)
     return df[["window", "source", "target", "links", "negative", "share", "share_smoothed"]]
 
 
@@ -482,7 +549,7 @@ def within_between(view: dict, payload: dict, freq: str = "M") -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------
-# Alternative 3-D layouts for the top-subreddits view (V3)
+# 3-D layouts for the top-subreddits view
 # --------------------------------------------------------------------------
 def robust_normalise(xyz: np.ndarray, q: float = 95) -> np.ndarray:
     """Centre on the mean and scale so the q-th percentile distance from the centre is 1.
@@ -519,7 +586,7 @@ def fa2_3d(G: nx.Graph, pos: dict | None = None, seed: int = 42, max_iter: int =
     return {n: np.asarray(v) for n, v in p.items()}
 
 
-# Top-subreddits layouts (V4: fixed choice, no tuning tools). The first one is the default.
+# Top-subreddits layouts (fixed choice). The first one is the default.
 # spacing: r -> r_max (r / r_max)^(1/spacing) in the page; bundle: force-directed edge bundling settings or None.
 TOP_LAYOUTS = {
     "fa2_spread": dict(label="FA2 spread", spacing=1.5, bundle=None,
