@@ -1,45 +1,17 @@
 stop,asset,question,section,files
-0_base_camp,big_numbers,"Out of every 100 links, how many are negative? (extra)",0.1-0.2,big_numbers.json
-0_base_camp,word_features,Do the posts the program calls negative really sound angrier? (extra),0.6,"word_features.html, word_features.png, word_features.csv"
-0_base_camp,example_link,r/A writes an angry post about r/B. Where is the anger? (core),0.7,example_link.json
-1_shouting_mountains,lorenz_angry_links,What share of angry links comes from the loudest 1 %? (core),1.2,"lorenz_angry_links.html, lorenz_angry_links.png, lorenz_angry_links.csv"
-1_shouting_mountains,reactors_vs_triggers,Is [example community] a Reactor or a Trigger? (core) / Do Shouters and Targets go together? (extra),"1.3, 1.7","reactors_vs_triggers.html, reactors_vs_triggers.png, reactors_vs_triggers.csv"
-1_shouting_mountains,example_community,Is [example community] a Reactor or a Trigger? (core),1.3,example_community.json
-1_shouting_mountains,inside_vs_outside_clusters,Angrier inside or outside their own cluster? (extra),1.9,"inside_vs_outside_clusters.html, inside_vs_outside_clusters.png, inside_vs_outside_clusters.csv"
-1_shouting_mountains,cluster_heatmap,Which clusters are angriest at which? (extra),1.9,"cluster_heatmap.html, cluster_heatmap.png, cluster_heatmap.csv"
-1_shouting_mountains,trickster_counts_vs_shares,Trickster: big mountains just post more?,1.8,trickster_counts_vs_shares.json
-2_storm_valley,storm_example,What does a storm look like?,"2.2, 2.5","storm_example.html, storm_example.png, storm_example.csv"
-2_storm_valley,average_storm,How long does a typical storm last? (core),2.7,"average_storm.html, average_storm.png, average_storm.csv"
-2_storm_valley,who_joins_storms,Who joins the storms? (core),"2.3, 2.6","who_joins_storms.html, who_joins_storms.png, who_joins_storms.csv"
-2_storm_valley,storm_overlap_vs_chance,Who joins the storms? (core),2.6,storm_overlap_vs_chance.json
-2_storm_valley,top_storms,Top storms with a one-line label,2.5,top_storms.csv
-2_storm_valley,storms_per_target,Do storms hit new targets or the same ones? (core),2.7,"storms_per_target.html, storms_per_target.png, storms_per_target.csv"
-2_storm_valley,storm_words,Are posts written during a storm angrier? (extra),2.8,"storm_words.html, storm_words.png, storm_words.csv"
-2_storm_valley,real_vs_shuffled_storms,Trickster: random noise makes spikes too,2.9,"real_vs_shuffled_storms.html, real_vs_shuffled_storms.png, real_vs_shuffled_storms.csv"
-2_storm_valley,storm_explorer,Explorer map: all storms on one timeline,2.4,"storm_explorer.html, storm_explorer.png, storm_explorer.csv"
-3_echo_caves,passing_it_on,r/B angry at r/C: do others get angry at r/B more than usual? (core),3.2,"passing_it_on.html, passing_it_on.png, passing_it_on.csv"
-3_echo_caves,shouting_back,"If A shouts at B, does B shout back? (core)",3.3,"shouting_back.html, shouting_back.png, shouting_back.csv"
-3_echo_caves,staying_angry,Is r/A's next link also more likely to be angry? (extra),3.6,"staying_angry.html, staying_angry.png, staying_angry.csv"
-3_echo_caves,chain_lengths,How many steps does the chain last? (extra),3.7,"chain_lengths.html, chain_lengths.png, chain_lengths.csv"
-3_echo_caves,kindness_contagious,Only if time: is kindness contagious?,3.8,"kindness_contagious.html, kindness_contagious.png, kindness_contagious.csv"
-3_echo_caves,verdicts,Key finding: passing it on / shouting back / staying angry,3.9,verdicts.json
-4_moderators_tower,phw_before_after,"After PublicHealthWatch was banned, what happened around it? (core)",4.2,"phw_before_after.html, phw_before_after.png, phw_before_after.csv"
-4_moderators_tower,european_before_after,"After r/european was silenced, what happened around it? (core)",4.4,"european_before_after.html, european_before_after.png, european_before_after.csv"
-4_moderators_tower,phw_where_did_the_anger_go,The attackers of PublicHealthWatch lost their target: what happened to their anger? (extra),4.3,"phw_where_did_the_anger_go.html, phw_where_did_the_anger_go.png, phw_where_did_the_anger_go.csv"
-5_convergence_crater,election_timeline,Backbone timeline + Trickster: was it just the year?,5.2,"election_timeline.html, election_timeline.png, election_timeline.csv"
-5_convergence_crater,political_lorenz,How much of the political anger came from the 5 loudest? (core),5.3,"political_lorenz.html, political_lorenz.png, political_lorenz.csv"
-5_convergence_crater,election_storms,Which moment set off the biggest storm? (core),5.4,"election_storms.html, election_storms.png, election_storms.csv"
-5_convergence_crater,echo_2015_vs_campaign,Did anger pass along more easily during the election than in 2015? (core),5.5,"echo_2015_vs_campaign.html, echo_2015_vs_campaign.png, echo_2015_vs_campaign.csv"
-network,5_top_angry_political_links,Base Camp lesson: r/The_Donald angry at r/politics? (extra),"5.1, 5.3","5_top_angry_political_links.html, 5_top_angry_political_links.png, 5_top_angry_political_links.csv"
-5_convergence_crater,altright_where_did_the_anger_go,Would banning the most-attacked political community calm things down? (extra),5.6,"altright_where_did_the_anger_go.html, altright_where_did_the_anger_go.png, altright_where_did_the_anger_go.csv"
-5_convergence_crater,brexit_timeline,Only if time: second event (Brexit),5.7,"brexit_timeline.html, brexit_timeline.png, brexit_timeline.csv"
-6_celebration,find_your_community,Explorer map: find your community,1.1-1.3,"find_your_community.html, find_your_community.png, find_your_community.csv"
-6_celebration,explorer_reactors_vs_triggers,Explorer map: Shouting Mountains playground,1.3,"explorer_reactors_vs_triggers.html, explorer_reactors_vs_triggers.png"
-6_celebration,explorer_storms,Explorer map: Storm Valley playground,2.4,"explorer_storms.html, explorer_storms.png"
-6_celebration,explorer_election_timeline,Explorer map: Convergence Crater playground,5.2,"explorer_election_timeline.html, explorer_election_timeline.png"
-network,network_JNT_3d_story_1_shouting_mountains,3-D network extract (story_1_shouting_mountains),1.9,network_JNT_3d_story_1_shouting_mountains.html
-network,network_JNT_3d_story_4_moderators_tower,3-D network extract (story_4_moderators_tower),1.9,network_JNT_3d_story_4_moderators_tower.html
-network,network_JNT_3d_story_5_convergence_crater,3-D network extract (story_5_convergence_crater),1.9,network_JNT_3d_story_5_convergence_crater.html
-network,1_shouters_and_targets,Shouting Mountains: who is angry at whom,1.3,"1_shouters_and_targets.html, 1_shouters_and_targets.png, 1_shouters_and_targets.csv"
-network,2_biggest_storm,Storm Valley: who joined the biggest storm,2.5,"2_biggest_storm.html, 2_biggest_storm.png, 2_biggest_storm.csv"
-network,3_longest_chain,"Echo Caves: the longest chain, drawn",3.7,"3_longest_chain.html, 3_longest_chain.png, 3_longest_chain.csv"
+1_shouting_mountains,lorenz_negative_links,What share of all negative links comes from the loudest 1 % of communities?,1.2,"lorenz_negative_links.html, lorenz_negative_links.png, lorenz_negative_links.csv"
+1_shouting_mountains,reactors_vs_triggers,Is r/the_donald a Reactor or a Trigger?,1.3,"reactors_vs_triggers.html, reactors_vs_triggers.png, reactors_vs_triggers.csv"
+1_shouting_mountains,counts_vs_share,Number of negative links vs share of negative links,1.6,"counts_vs_share.html, counts_vs_share.png, counts_vs_share.csv"
+2_storm_valley,who_joins_storms,Who joins the pile-ons?,2.3,"who_joins_storms.html, who_joins_storms.png, who_joins_storms.csv"
+2_storm_valley,average_storm,How long does a storm last?,2.2,"average_storm.html, average_storm.png, average_storm.csv"
+2_storm_valley,storms_per_target,Do storms hit the same targets again?,2.3,"storms_per_target.html, storms_per_target.png, storms_per_target.csv"
+3_echo_caves,passing_it_on,"r/B is negative at r/C: in the following days, do others get negative at r/B more than usual?",3.2,"passing_it_on.html, passing_it_on.png, passing_it_on.csv"
+3_echo_caves,shouting_back,"If A shouts at B, does B shout back?",3.3,"shouting_back.html, shouting_back.png, shouting_back.csv"
+3_echo_caves,staying_negative,"Does the negativity stay in the community after an negative link, and how long?",3.4-3.5,"staying_negative.html, staying_negative.png, staying_negative.csv"
+4_moderators_tower,phw_before_after,"Before and after: communities around r/publichealthwatch, compared with similar independent communities",4.2,"phw_before_after.html, phw_before_after.png, phw_before_after.csv"
+4_moderators_tower,european_before_after,"Before and after: communities around r/european, compared with similar independent communities",4.3,"european_before_after.html, european_before_after.png, european_before_after.csv"
+4_moderators_tower,where_did_the_anger_go,Why didn't the ban change anything?,"4.2.1, 4.3.1","where_did_the_anger_go.html, where_did_the_anger_go.png, where_did_the_anger_go.csv"
+5_convergence_crater,political_lorenz,How much of the election's political anger came from the 5 loudest political Reactors?,5.3,"political_lorenz.html, political_lorenz.png, political_lorenz.csv"
+5_convergence_crater,election_storms,Which moment set off the biggest storm?,5.4,"election_storms.html, election_storms.png, election_storms.csv"
+5_convergence_crater,echo_2015_vs_campaign,Did anger pass along more easily during the election than in 2015?,5.5,"echo_2015_vs_campaign.html, echo_2015_vs_campaign.png, echo_2015_vs_campaign.csv"
+5_convergence_crater,election_timeline,"Political communities vs non-political ones over the same months, and vs their own 2015",5.2,"election_timeline.html, election_timeline.png, election_timeline.csv"
