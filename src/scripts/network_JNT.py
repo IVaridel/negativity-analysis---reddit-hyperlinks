@@ -42,7 +42,7 @@ import network_viz as nv
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / "network_JNT_3d_template.html"   # the (only) dashboard: 3-D network + heatmap
-VERSION = "V3"   # bump for every change; results/network_JNT_3d_<VERSION>.html of older versions are kept frozen
+VERSION = "V4"   # bump for every change; results/network_JNT_3d_<VERSION>.html of older versions are kept frozen
 
 FREQS = {"W": "Week", "M": "Month", "Q": "Quarter", "Y": "Year"}
 
@@ -385,20 +385,6 @@ def load_dashboard_data(path) -> dict:
 # --------------------------------------------------------------------------
 # 3-D positions (for network_JNT_3d_template.html)
 # --------------------------------------------------------------------------
-def embedding_layout_3d(names: list[str], emb: pd.DataFrame, seed: int = 42,
-                        n_neighbors: int = 15, min_dist: float = 0.3) -> dict:
-    """3-D UMAP of the subreddits' embeddings (as nv.embedding_layout, with 3 components).
-    Subreddits without an embedding go to the centre."""
-    import umap
-
-    e = emb.set_index("subreddit")
-    have = [n for n in names if n in e.index]
-    xyz = umap.UMAP(n_components=3, metric="cosine", n_neighbors=n_neighbors,
-                    min_dist=min_dist, random_state=seed).fit_transform(e.loc[have])
-    pos = dict(zip(have, xyz))
-    return {n: pos.get(n, xyz.mean(axis=0)) for n in names}
-
-
 def fibonacci_sphere(n: int) -> np.ndarray:
     """n points spread almost evenly over the unit sphere."""
     i = np.arange(n) + 0.5
@@ -438,7 +424,7 @@ def add_3d_positions(payload: dict, community: pd.Series, emb: pd.DataFrame,
     """Add x3, y3, z3 to every node of every view (in place; returns the payload).
 
     clusters  3-D MDS of community centroid embeddings
-    top       3-D UMAP of the subreddits' embeddings
+    top       not here: add_top_layouts (fixed layout choices, V4)
     zoom      inner subreddits: 3-D MDS of their embeddings, spread inside a ball of
               radius 0.65; collapsed communities on the unit sphere, on the side where they
               are in the 3-D cluster layout.
@@ -450,11 +436,6 @@ def add_3d_positions(payload: dict, community: pd.Series, emb: pd.DataFrame,
     c3 = centroid_layout(community, emb, dim=3)
     for nd in payload["views"]["clusters"]["nodes"]:
         put(nd, c3[nd["id"]])
-
-    top = payload["views"]["top"]["nodes"]
-    p3 = nv.normalise_layout(embedding_layout_3d([n["id"] for n in top], emb, seed=seed))
-    for nd in top:
-        put(nd, p3[nd["id"]])
 
     e = emb.set_index("subreddit")
     for cname, view in payload["views"]["zoom"].items():
@@ -538,47 +519,37 @@ def fa2_3d(G: nx.Graph, pos: dict | None = None, seed: int = 42, max_iter: int =
     return {n: np.asarray(v) for n, v in p.items()}
 
 
-TOP_LAYOUTS = {   # id: (label, description) -- shown in the dashboard's Layout dropdown
-    "umap": ("UMAP (V2)", "3-D UMAP of the embeddings (n_neighbors 15, min_dist 0.3): close = similar audience"),
-    "umap_spread": ("UMAP spread", "3-D UMAP, n_neighbors 99 (all others: global structure), min_dist 1.5, spread 2: "
-                    "same meaning, opened up"),
-    "fa2_bal": ("FA2 balanced", "ForceAtlas2 3-D on whole-period links (log weights), scaling 10, gravity 1"),
-    "fa2_spread": ("FA2 spread", "ForceAtlas2 3-D, scaling 40, gravity 0.2: more room between nodes"),
-    "fa2_linlog": ("FA2 LinLog + dissuade hubs", "ForceAtlas2 3-D, LinLog, dissuade hubs, scaling 10, gravity 1: "
-                   "tighter, better separated groups, hubs pushed outwards"),
-    "umap_fa2": ("UMAP → FA2 refine", "start from the UMAP positions, 150 ForceAtlas2 iterations (scaling 10, "
-                 "gravity 1): topic geography kept, crowded core pushed apart by links"),
+# Top-subreddits layouts (V4: fixed choice, no tuning tools). The first one is the default.
+# spacing: r -> r_max (r / r_max)^(1/spacing) in the page; bundle: force-directed edge bundling settings or None.
+TOP_LAYOUTS = {
+    "fa2_spread": dict(label="FA2 spread", spacing=1.5, bundle=None,
+                       desc="ForceAtlas2 3-D on whole-period links (log weights), scaling 40, gravity 0.2: "
+                            "subreddits that link to each other are close"),
+    "umap_spread": dict(label="UMAP spread (bundled)", spacing=1.5, bundle={"strength": 0.8, "compat": 0.3},
+                        desc="3-D UMAP of the embeddings, n_neighbors 99 (all others: global structure), "
+                             "min_dist 1.5, spread 2: subreddits with similar audiences are close"),
 }
 
 
 def add_top_layouts(payload: dict, emb: pd.DataFrame, seed: int = 42) -> dict:
-    """Add views.top.layouts = {id: {label, desc, pos: [[x, y, z], ...]}} (node order),
-    all robust-normalised. 'umap' is the V2 layout (x3, y3, z3), re-normalised the same way."""
+    """Add views.top.layouts = {id: {label, desc, spacing, bundle, pos: [[x, y, z], ...]}} (node
+    order, robust-normalised) and set the top nodes' x3, y3, z3 to the default (first) layout."""
     import umap
 
     view = payload["views"]["top"]
     ids = [n["id"] for n in view["nodes"]]
-    G = _link_graph(view)
-    base = np.array([[n["x3"], n["y3"], n["z3"]] for n in view["nodes"]])
     e = emb.set_index("subreddit")
     have = [n for n in ids if n in e.index]
     xyz = umap.UMAP(n_components=3, metric="cosine", n_neighbors=min(99, len(have) - 1), min_dist=1.5,
                     spread=2.0, random_state=seed).fit_transform(e.loc[have])
     um = dict(zip(have, xyz))
     centre = xyz.mean(axis=0)
-    raw = {
-        "umap": base,
-        "umap_spread": np.array([um.get(n, centre) for n in ids]),
-        "fa2_bal": fa2_3d(G, seed=seed, scaling_ratio=10, gravity=1),
-        "fa2_spread": fa2_3d(G, seed=seed, scaling_ratio=40, gravity=0.2),
-        "fa2_linlog": fa2_3d(G, seed=seed, scaling_ratio=10, gravity=1, linlog=True, distributed_action=True),
-        "umap_fa2": fa2_3d(G, pos={n: base[i] * 100 for i, n in enumerate(ids)}, seed=seed, max_iter=150,
-                           scaling_ratio=10, gravity=1),
-    }
-    view["layouts"] = {}
-    for k, (label, desc) in TOP_LAYOUTS.items():
-        p = raw[k]
-        arr = np.array([p[n] for n in ids]) if isinstance(p, dict) else p
-        view["layouts"][k] = {"label": label, "desc": desc,
-                              "pos": np.round(robust_normalise(arr), 4).tolist()}
+    fa2 = fa2_3d(_link_graph(view), seed=seed, scaling_ratio=40, gravity=0.2)
+    raw = {"fa2_spread": np.array([fa2[n] for n in ids]),
+           "umap_spread": np.array([um.get(n, centre) for n in ids])}
+    view["layouts"] = {k: {**cfg, "pos": np.round(robust_normalise(raw[k]), 4).tolist()}
+                       for k, cfg in TOP_LAYOUTS.items()}
+    default = view["layouts"][next(iter(TOP_LAYOUTS))]["pos"]
+    for nd, (x, y, z) in zip(view["nodes"], default):
+        nd["x3"], nd["y3"], nd["z3"] = x, y, z
     return payload
