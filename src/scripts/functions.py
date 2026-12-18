@@ -1758,7 +1758,8 @@ def group_retaliation(ctx: dict, groups: pd.Series, delta_days: float = 3, null:
 def storm_profile(desc: pd.DataFrame, links: pd.DataFrame, pad_days: int = 14) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Daily negative links into each episode's target, aligned at its peak day (offset 0),
     from -`pad_days` to +`pad_days`. Returns (episodes x offset counts, summary per offset:
-    mean, median, quartiles, and the mean baseline daily rate = baseline_mean / 7)."""
+    mean, median, quartiles, 95 % bootstrap range of the mean (`storm_mean_ci`), and the mean
+    baseline daily rate = baseline_mean / 7)."""
     neg = links[links["LINK_SENTIMENT"] == -1]
     by_t = dict(tuple(neg.groupby("TARGET_SUBREDDIT", observed=True)))
     offs = np.arange(-pad_days, pad_days + 1)
@@ -1770,9 +1771,23 @@ def storm_profile(desc: pd.DataFrame, links: pd.DataFrame, pad_days: int = 14) -
     mat = pd.DataFrame.from_dict(rows, orient="index", columns=offs)
     summ = pd.DataFrame({"mean": mat.mean(), "median": mat.median(), "q25": mat.quantile(0.25),
                          "q75": mat.quantile(0.75)})
+    summ = summ.join(storm_mean_ci(mat))
     summ["baseline"] = (desc.loc[mat.index, "baseline_mean"] / 7).mean()
     summ.index.name = "days from peak"
     return mat, summ
+
+
+def storm_mean_ci(mat: pd.DataFrame, n_boot: int = 2000, level: float = 0.95, seed: int = 0) -> pd.DataFrame:
+    """Bootstrap range of the average storm: resample the storms (rows of `mat`, episodes x
+    offset counts from `storm_profile`) with replacement and take the mean per offset.
+    Returns the columns ci_low and ci_high per offset. The quartiles of `storm_profile` show how
+    single storms vary; this range shows how sure we are of the mean."""
+    x = mat.to_numpy(dtype=float)
+    rng = np.random.default_rng(seed)
+    boot = np.stack([x[rng.integers(0, len(x), len(x))].mean(axis=0) for _ in range(n_boot)])
+    a = (1 - level) / 2
+    return pd.DataFrame({"ci_low": np.quantile(boot, a, axis=0), "ci_high": np.quantile(boot, 1 - a, axis=0)},
+                        index=mat.columns)
 
 
 def storm_overlap(parts: pd.DataFrame, desc: pd.DataFrame, weights: pd.Series, top: int = 20,
@@ -2476,15 +2491,24 @@ def story_storm_membership(ov: dict, n_sources: int = 25, title: str = "", subti
 
 
 def story_average_storm(storm_avg: pd.DataFrame, title: str = "", subtitle: str | None = None):
-    """The average storm, all storms aligned at their peak day, with the normal level."""
+    """The average storm, all storms aligned at their peak day, with the normal level. The band is
+    the 95 % bootstrap range of the average (columns ci_low / ci_high, see `storm_mean_ci`): where it
+    stays above the normal level, the targets get more negative links than usual. Without these
+    columns it falls back to the middle half of the single storms."""
     import plotly.graph_objects as go
+    if {"ci_low", "ci_high"} <= set(storm_avg.columns):
+        lo, hi, band = "ci_low", "ci_high", "95 % range of the average"
+    else:
+        lo, hi, band = "q25", "q75", "middle half of the single storms"
     fig = go.Figure()
-    fig.add_scatter(x=storm_avg.index, y=storm_avg["q75"], mode="lines", line=dict(width=0), showlegend=False, hoverinfo="skip")
-    fig.add_scatter(x=storm_avg.index, y=storm_avg["q25"], mode="lines", line=dict(width=0), fill="tonexty",
-                    fillcolor="rgba(244,114,48,0.15)", name="middle half of the storms", hoverinfo="skip")
+    fig.add_scatter(x=storm_avg.index, y=storm_avg[hi], mode="lines", line=dict(width=0), showlegend=False, hoverinfo="skip")
+    fig.add_scatter(x=storm_avg.index, y=storm_avg[lo], mode="lines", line=dict(width=0), fill="tonexty",
+                    fillcolor="rgba(244,114,48,0.25)", name=band, hoverinfo="skip")
     fig.add_scatter(x=storm_avg.index, y=storm_avg["mean"], mode="lines+markers", name="average storm",
                     line=dict(color=STORY_COLORS["negative"], width=2.5),
-                    hovertemplate="%{x:+d} days: %{y:.2f} negative links / day<extra></extra>")
+                    customdata=storm_avg[[lo, hi]].to_numpy(),
+                    hovertemplate="%{x:+d} days: %{y:.2f} negative links / day"
+                                  "<br>" + band + ": %{customdata[0]:.2f} to %{customdata[1]:.2f}<extra></extra>")
     fig.add_hline(y=storm_avg["baseline"].iloc[0], line=dict(color=STORY_COLORS["shuffled"], width=1.5, dash="dot"),
                   annotation_text="normal level", annotation_position="top left")
     return story_layout(fig, title, subtitle, "days before / after the peak", "negative links into the target per day")
