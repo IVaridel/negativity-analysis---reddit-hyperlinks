@@ -16,6 +16,8 @@ from sklearn.neighbors import NearestNeighbors
 import networkx as nx
 import matplotlib.colors as mcolors
 import matplotlib.dates as mdates
+from sklearn.metrics import silhouette_score
+
 
 
 EXPECTED_COLUMNS = [
@@ -2628,11 +2630,11 @@ def story_lorenz(curves: dict, colors: dict | None = None, marks=(0.01,), title:
         fig.add_scatter(x=x, y=y, mode="lines", name=lab, line=dict(color=c, width=2.5),
                         hovertemplate="top %{x:.2f} % of communities<br>write %{y:.1f} % of negative links<extra>" + lab + "</extra>")
         for m in marks:
-            k = max(int(np.ceil(m * n_all)), 1)
+            k = max(int(np.ceil(m * n_all - 1e-9)), 1)       # 1e-9: 5/312 of 312 must give 5, not 6
             if k <= len(v):
                 fig.add_scatter(x=[x[k - 1]], y=[y[k - 1]], mode="markers+text", showlegend=False,
                                 marker=dict(size=10, color=c, line=dict(color="white", width=2)),
-                                text=[f"top {100 * m:g} %: {y[k - 1]:.0f} %"], textposition="middle right",
+                                text=[f"top {100 * m:.2g} %: {y[k - 1]:.0f} %"], textposition="middle right",
                                 textfont=dict(color=STORY_COLORS["text"]), hoverinfo="skip")
     fig.update_xaxes(type="log", ticksuffix=" %", dtick=1)
     fig.update_yaxes(range=[0, 101], ticksuffix=" %")
@@ -2778,8 +2780,8 @@ def story_roles_scatter(roles: pd.DataFrame, highlight=(), dropdown=(), n_labels
                         subtitle: str | None = None):
     """Reactors vs Triggers for the story: % negative links written (x) vs % negative links received (y),
     smoothed shares of subreddits with a role, coloured by story role (Reactor / Target /
-    Feuder / Calm). `highlight` subreddits are ringed and labelled; `dropdown` adds a menu that
-    rings any of the listed subreddits."""
+    Feuder / Calm). `highlight` subreddits are ringed and labelled, plus about `n_labels` others
+    (0 = none); `dropdown` adds a menu that rings any of the listed subreddits."""
     import plotly.graph_objects as go
     r = roles[roles["role"].isin(STORY_ROLES)].copy()
     r["story"] = r["role"].map(STORY_ROLES)
@@ -2795,7 +2797,7 @@ def story_roles_scatter(roles: pd.DataFrame, highlight=(), dropdown=(), n_labels
                         hovertemplate="<b>r/%{text}</b><br>writes %{x:.1f} % negative links (of %{customdata[0]})"
                                       "<br>receives %{y:.1f} % negative links (of %{customdata[1]})<extra>" + role + "</extra>")
     lab = list(highlight)
-    for role, by in [("reactor", "neg_out"), ("trigger", "neg_in"), ("both", "neg_out")]:
+    for role, by in [("reactor", "neg_out"), ("trigger", "neg_in"), ("both", "neg_out")] if n_labels else []:
         lab += [s for s in r[r["role"] == role].nlargest(n_labels // 3 or 1, by).index if s not in lab]
     for s in lab:
         fig.add_annotation(x=np.log10(r.loc[s, "neg_out_share_smooth"]), y=np.log10(r.loc[s, "neg_in_share_smooth"]),
@@ -3313,47 +3315,56 @@ def story_storms_per_target(per_target: pd.Series, n: int = 15, title: str = "",
     return fig
 
 
-def story_ratio_bars(tests: pd.DataFrame, mech: str, title: str = "", subtitle: str | None = None,
-                     before: bool = True, deltas=(1, 3, 7)):
-    """'Real ÷ shuffled' per time window (labels null), after the negative link and (optionally) before
-    it, with the shuffled data's 95 % band as error bars. 1 = no more than chance."""
+def story_chance_zone(tests: pd.DataFrame, mech: str, variant: str = "after", title: str = "",
+                      subtitle: str | None = None, deltas=(1, 3, 7)):
+    """Real data against chance, per time window (labels null): the grey zone is the 95 % range of the
+    shuffled data and the dot is the real data, both as a difference from the shuffled mean (in %).
+    A dot inside the zone is no more than chance. The raw percentages are written under each window."""
     import plotly.graph_objects as go
-    t = tests.xs("labels", level="null").loc[mech]
+    t = tests.xs("labels", level="null").loc[(mech, variant)].loc[list(deltas)]
+    rel = lambda c: 100 * (t[c] / t["null mean"] - 1)
+    lo, hi, real = rel("null 2.5%"), rel("null 97.5%"), rel("observed")
+    d = 2 if t["observed"].max() < 0.02 else 1                     # decimals of the raw percentages
+    x = [f"<b>within {w:g} day{'s' if w > 1 else ''}</b><br>real {100 * o:.{d}f} %, shuffled {100 * m:.{d}f} %"
+         for w, o, m in zip(deltas, t["observed"], t["null mean"])]
+    raw = 100 * t[["observed", "null mean", "null 2.5%", "null 97.5%"]].to_numpy()
     fig = go.Figure()
-    variants = [("after", "after the negative link", STORY_COLORS["real"])]
-    if before:
-        variants.append(("before", "before it (no reaction possible)", STORY_COLORS["blue"]))
-    for v, name, col in variants:
-        s = t.loc[v].loc[list(deltas)]
-        fig.add_bar(x=[f"within {d:g} day{'s' if d > 1 else ''}" for d in deltas], y=s["ratio"], name=name, marker_color=col,
-                    text=[f"×{r:.2f}" for r in s["ratio"]], textposition="outside",
-                    customdata=np.c_[s["null 2.5%"] / s["null mean"], s["null 97.5%"] / s["null mean"]],
-                    hovertemplate="%{x}: real ÷ shuffled = %{y:.3f}<br>shuffled data range (95 %): "
-                                  "%{customdata[0]:.3f} to %{customdata[1]:.3f}<extra>" + name + "</extra>")
-    fig.add_hline(y=1, line=dict(color="#555555", width=1.2))
-    story_layout(fig, title, subtitle, None, "real ÷ shuffled (1 = no more than chance)")
-    fig.update_layout(barmode="group", bargap=0.3)
-    ymax = float(np.nanmax(t["ratio"].to_numpy())) if len(t) else 1.2
-    fig.update_yaxes(range=[0, max(1.3, ymax * 1.15)])
+    fig.add_bar(x=x, y=hi - lo, base=lo, width=0.5, name="what chance alone gives (95 % of the shuffles)",
+                marker_color="rgba(154,154,148,0.4)", customdata=raw,
+                hovertemplate="shuffled data: %{customdata[1]:.2f} % on average<br>95 % range: %{customdata[2]:.2f} "
+                              "to %{customdata[3]:.2f} %<extra></extra>")
+    fig.add_scatter(x=x, y=real, mode="markers+text", name="real data", customdata=raw,
+                    marker=dict(size=15, color=STORY_COLORS["real"], line=dict(color="white", width=2)),
+                    text=[f"{v:+.1f} %" for v in real], textposition="middle right",
+                    hovertemplate="real data: %{customdata[0]:.2f} %<br>%{y:+.1f} % compared with shuffled data<extra></extra>")
+    fig.add_hline(y=0, line=dict(color="#555555", width=1.2, dash="dot"))
+    story_layout(fig, title, subtitle, None, "more or less often than in shuffled data")
+    top = max(6.0, 1.35 * float(np.nanmax(np.abs([lo, hi, real]))))
+    fig.update_yaxes(range=[-top, top], ticksuffix=" %", tickformat="+.0f", zeroline=False)
+    fig.update_xaxes(showgrid=False)
+    fig.update_layout(margin=dict(b=70))
     return fig
 
 
-def story_carryover_lags(lags: pd.DataFrame, title: str = "", subtitle: str | None = None):
-    """Carry-over: real ÷ shuffled against the time window (1 hour to 14 days), with the shuffled
-    data's 95 % band."""
+def story_storms_vs_shuffled(null: pd.Series, observed: int, title: str = "", subtitle: str | None = None,
+                             bin_width: int = 5):
+    """Shuffled-time test of the storms: histogram of the number of storms found in each shuffled
+    copy of the data (`null`, one value per shuffle), against the number in the real data."""
     import plotly.graph_objects as go
-    t = lags.xs("labels", level="null").loc[("carry-over", "any target")]
-    x = [f"{d * 24:.0f} h" if d < 1 else f"{d:g} d" for d in t.index]
-    fig = go.Figure()
-    fig.add_scatter(x=x, y=t["null 97.5%"] / t["null mean"], mode="lines", line=dict(width=0), showlegend=False, hoverinfo="skip")
-    fig.add_scatter(x=x, y=t["null 2.5%"] / t["null mean"], mode="lines", line=dict(width=0), fill="tonexty",
-                    fillcolor="rgba(154,154,148,0.25)", name="range of shuffled data (95 %)", hoverinfo="skip")
-    fig.add_scatter(x=x, y=t["ratio"], mode="lines+markers", name="real data", line=dict(color=STORY_COLORS["real"], width=2.5),
-                    hovertemplate="next post within %{x}: real ÷ shuffled = %{y:.3f}<extra></extra>")
-    fig.add_hline(y=1, line=dict(color="#555555", width=1), annotation_text="1 = no more than usual",
-                  annotation_position="bottom right")
-    story_layout(fig, title, subtitle, "time until the community's next post", "real ÷ shuffled")
-    fig.update_yaxes(range=[0.9, 1.1])
+    start = bin_width * np.floor(null.min() / bin_width)
+    fig = go.Figure(go.Histogram(x=null, xbins=dict(start=start, size=bin_width), marker_color=STORY_COLORS["shuffled"],
+                                 marker_line=dict(color="white", width=1.5),
+                                 hovertemplate="%{x} storms: %{y} shuffles<extra></extra>"))
+    top = np.histogram(null, bins=np.arange(start, null.max() + 2 * bin_width, bin_width))[0].max()
+    fig.add_scatter(x=[observed, observed], y=[0, 0.8 * top], mode="lines", line=dict(color=STORY_COLORS["real"], width=4),
+                    hovertemplate=f"real data: {observed} storms<extra></extra>")
+    fig.add_annotation(x=observed, y=0.8 * top, text=f"<b>real data<br>{observed} storms</b>", showarrow=False, yanchor="bottom",
+                       yshift=4, font=dict(size=14))
+    fig.add_annotation(x=null.mean(), y=1.02 * top, text=f"<b>shuffled data<br>{null.mean():.0f} storms on average</b>",
+                       showarrow=False, yanchor="bottom", yshift=4, font=dict(size=14))
+    story_layout(fig, title, subtitle, "number of storms found", "number of shuffles", legend=False)
+    fig.update_xaxes(range=[start - 3 * bin_width, observed + 5 * bin_width])
+    fig.update_yaxes(range=[0, 1.3 * top])
     return fig
 
 
@@ -3378,35 +3389,26 @@ def story_counts_vs_share(elig: pd.DataFrame, roles: pd.DataFrame, labels=(), ti
                         height=580)
 
 
-def story_ban_panels(res: dict, title: str = "", subtitle: str | None = None, event_label: str = "ban"):
-    """One panel per hypothesis: weekly share of negative links, studied communities vs their matched
-    comparison, with the weeks after the ban shaded."""
+def story_ban_panel(res: dict, group: str = "reactors", title: str = "", subtitle: str | None = None,
+                    event_label: str = "ban"):
+    """Weekly share of negative links of one group of `ban_hypotheses` (by default the banned community's
+    reactors) vs its matched comparison, with the weeks after the ban shaded."""
     import plotly.graph_objects as go
-    from plotly.subplots import make_subplots
-    names = {"reactors": "its reactors<br>(anger they send)", "triggers": "its triggers<br>(anger they receive)",
-             "similar": "50 most similar communities"}
-    heads = []
-    for h, g in res["groups"].items():
-        heads.append(f"{names[h]}<br><span style='font-size:11px'>change vs comparison: {100 * g['did']['beta']:+.1f} points "
-                     f"({100 * g['did']['ci_low']:+.1f} to {100 * g['did']['ci_high']:+.1f})</span>")
-    fig = make_subplots(rows=1, cols=3, shared_yaxes=True, subplot_titles=heads, horizontal_spacing=0.05)
-    for i, (h, g) in enumerate(res["groups"].items(), 1):
-        for name, col in [("studied", STORY_COLORS["negative"]), ("comparison", STORY_COLORS["shuffled"])]:
-            s = g["series"][name]
-            fig.add_scatter(x=s.index, y=100 * s["neg_share"], mode="lines+markers", line=dict(color=col, width=2),
-                            marker=dict(size=4), name="communities around it" if name == "studied" else "similar communities with no link (comparison)",
-                            legendgroup=name, showlegend=(i == 1),
-                            hovertemplate="week %{x}: %{y:.1f} % negative<extra></extra>", row=1, col=i)
-        fig.add_vrect(x0=-0.5, x1=11.5, fillcolor="#e9dfd0", opacity=0.6, line_width=0, layer="below", row=1, col=i)
-        fig.add_vline(x=-0.5, line=dict(color="#333333", width=1.2), row=1, col=i)
-        for x, txt in [(-6.5, "before"), (5.5, f"after the {event_label}")]:
-            fig.add_annotation(x=x, y=0.97, yref="y domain", text=txt, showarrow=False,
-                               font=dict(size=12, color="#555555"), row=1, col=i)
-    story_layout(fig, title, subtitle, None, "% of links that are negative", height=580)
-    fig.update_layout(legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.18, yanchor="top"))
-    fig.update_xaxes(title_text=f"weeks before / after the {event_label}", showgrid=True, gridcolor=STORY_COLORS["grid"])
+    names = {"reactors": ("communities that linked to it", "similar communities that never did"),
+             "triggers": ("communities it linked to", "similar communities it never linked to"),
+             "similar": ("the 50 most similar communities", "other comparable communities")}[group]
+    fig = go.Figure()
+    for key, name, col in zip(["studied", "comparison"], names, [STORY_COLORS["negative"], STORY_COLORS["shuffled"]]):
+        s = res["groups"][group]["series"][key]
+        fig.add_scatter(x=s.index, y=100 * s["neg_share"], mode="lines+markers", line=dict(color=col, width=2.5),
+                        marker=dict(size=6), name=name, hovertemplate="week %{x}: %{y:.1f} % negative<extra>" + name + "</extra>")
+    fig.add_vrect(x0=-0.5, x1=11.5, fillcolor="#e9dfd0", opacity=0.6, line_width=0, layer="below")
+    fig.add_vline(x=-0.5, line=dict(color="#333333", width=1.2))
+    for x, txt in [(-6.5, "before"), (5.5, f"after the {event_label}")]:
+        fig.add_annotation(x=x, y=0.04, yref="y domain", text=txt, showarrow=False, font=dict(size=13, color="#555555"))
+    story_layout(fig, title, subtitle, f"weeks before / after the {event_label}", "% of their links that are negative")
+    fig.update_xaxes(range=[-12.5, 11.5])
     fig.update_yaxes(ticksuffix=" %", rangemode="tozero")
-    fig.update_layout(margin=dict(t=150, b=110))
     return fig
 
 
@@ -3424,8 +3426,9 @@ def story_where_anger_went(reds: dict, title: str = "", subtitle: str | None = N
             fig.add_bar(y=lab, x=bt[per], orientation="h", name=f"12 weeks {per}", marker_color=col, legendgroup=per,
                         showlegend=(i == 1), hovertemplate="%{y}: %{x} negative links<extra>" + per + "</extra>", row=1, col=i)
         fig.update_yaxes(autorange="reversed", row=1, col=i)
-    story_layout(fig, title, subtitle, "negative links", None, height=600)
-    fig.update_layout(barmode="group")
+    story_layout(fig, title, subtitle, "negative links", None, height=620)
+    fig.update_layout(barmode="group", margin=dict(b=100),          # legend below: above, it covers the panel names
+                      legend=dict(x=0.5, xanchor="center", yref="container", y=0.01, yanchor="bottom"))
     return fig
 
 
