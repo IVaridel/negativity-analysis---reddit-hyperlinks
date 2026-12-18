@@ -226,3 +226,7 @@ data/web-redditEmbeddings-subreddits.csv
 data/web-redditEmbeddings-subreddits-clustered_all.csv
 data/cache/
 results/
+
+# OS files and editor backups
+.DS_Store
+*~
