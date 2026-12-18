@@ -186,21 +186,6 @@ to jump to that window.</p>
       view the diagonal is the within-community share.</li>
   </ul>
 </details>
-<details>
-  <summary>Version history</summary>
-  <ul>
-    <li><b>V1</b> (2026-12-08): first 3-D version: three views, time controls, embedding layouts in 3-D, flowing
-      particles for direction, labels, orbit / zoom / pan.</li>
-    <li><b>V2</b> (2026-12-08): edge width and opacity ∝ √links with a width legend; click = isolate a node,
-      double-click = enter a community; heatmap moved in from the retired 2-D dashboard; fix: nodes disappeared when
-      coming back to a view.</li>
-    <li><b>V3</b> (2026-12-08), top subreddits only: layout choice (UMAP as V2, UMAP spread, ForceAtlas2 balanced /
-      spread / LinLog + dissuade hubs, UMAP → FA2 refine), spacing slider, live force tuning with freeze, 3-D
-      force-directed edge bundling with strength and compatibility sliders (moving dots follow the bundles).</li>
-    <li><b>V4</b> (2026-12-18), top subreddits only: tools removed, settings fixed. Two layouts: FA2 spread
-      (spacing 1.5, default) and UMAP spread (spacing 1.5, bundling strength 0.80, compatibility 0.3).</li>
-  </ul>
-</details>
 
 <script type="module">
 // three.js: the exact build 3d-force-graph@1.77.0 imports (same URL = same module instance), so the
@@ -214,7 +199,7 @@ const DATA = /*__DATA__*/null;
 const S = { view: "clusters", cluster: DATA.communities[0], display: "network", freq: "M",
             from: 0, to: 0, idx: 0, metric: "smooth", minLinks: 3, maxEdges: 120,
             whole: false, timer: null };
-Object.assign(S, DATA.start || {});   // optional opening state (story extracts); absent in V1-V3
+Object.assign(S, DATA.start || {});   // optional opening state (write_dashboard's `start`)
 const SHARE_MAX = 0.4;
 const $ = id => document.getElementById(id);
 const cache = new Map();
@@ -511,7 +496,7 @@ function drawHeatmap(agg) {
 const SCALE = 200;                    // payload positions are in [-1, 1]
 const SPHERE = new THREE.SphereGeometry(1, 20, 14);
 const OCTA = new THREE.OctahedronGeometry(1.25);
-// Edge weight (V2): width and opacity both grow with sqrt(links / most links of an edge in any window of this
+// Edge weight: width and opacity both grow with sqrt(links / most links of an edge in any window of this
 // size), so heavy edges are thick and solid, light edges thin and faint.
 const W_MIN = 0.25, W_MAX = 6;        // width in scene units
 const O_MIN = 0.12, O_MAX = 0.9;      // opacity
@@ -520,7 +505,7 @@ const PARTICLE_SPEED = 0.36;          // fraction of an edge per second (= built
 let showLabels = true, lastView = null, lastClick = { id: null, t: 0 };
 S.sel = null;                         // id of the isolated node (single click), or null
 // Top-subreddits view: a choice of fixed layouts; each carries its own spacing and bundling settings
-// (views.top.layouts[id] = {label, desc, pos, spacing, bundle: null | {strength, compat}}), V4.
+// (views.top.layouts[id] = {label, desc, pos, spacing, bundle: null | {strength, compat}}).
 if (!DATA.views.top.layouts[S.layout]) S.layout = Object.keys(DATA.views.top.layouts)[0];   // default = first, unless DATA.start names one
 const isTop = () => S.view === "top";
 const topLayout = () => DATA.views.top.layouts[S.layout];
@@ -544,8 +529,8 @@ function positionsFor(v) {
 }
 
 // ---------------------------------------------------------------- node objects
-// V1 bug: 3d-force-graph empties a node's three.js group when the node leaves the scene, so reusing the
-// groups of a view we come back to showed edges without nodes. Groups are now rebuilt on every view change.
+// 3d-force-graph empties a node's three.js group when the node leaves the scene, so reusing the groups of a
+// view we come back to would show edges without nodes. Groups are rebuilt on every view change.
 let nodeKey = null, nodeObjs = null;
 
 function labelSprite(text, size) {

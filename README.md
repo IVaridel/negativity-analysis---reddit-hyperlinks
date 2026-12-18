@@ -53,10 +53,9 @@ Main results:
 | [src/scripts/results.ipynb](src/scripts/results.ipynb) | the full analysis (P3) |
 | [src/scripts/story_figures.ipynb](src/scripts/story_figures.ipynb) | builds the charts of the data story from the results of `results.ipynb` |
 | [src/scripts/functions.py](src/scripts/functions.py) | helper functions for the analysis, tables and plots |
-| [src/scripts/network_JNT.py](src/scripts/network_JNT.py), [network_JNT.ipynb](src/scripts/network_JNT.ipynb) | 3-D network dashboards (`results/network_JNT_3d_V*.html`) and the community loader |
-| [src/scripts/network_viz.py](src/scripts/network_viz.py), [network_viz.ipynb](src/scripts/network_viz.ipynb) | 2-D network figures (`results/figures/network/`) |
+| [src/models/](src/models/) | the 3-D network dashboard: the page ([network_JNT_3d_V4.html](src/models/network_JNT_3d_V4.html), open it in a browser), the notebook, module and template that build it, and the subreddit clusters (`subreddit_clusters_k25.csv`). `network_JNT.py` also holds the community loader used by `results.ipynb` |
 | [src/scripts/main.ipynb](src/scripts/main.ipynb) | the P2 exploration |
-| [Nico part/](Nico%20part/) | clustering of the subreddit embeddings (`subreddit_clusters_k25.csv`) |
+| [Nico part/](Nico%20part/) | clustering of the subreddit embeddings (writes `src/models/subreddit_clusters_k25.csv`) |
 | [docs/](docs/) | the data story *Dorada the Explorer* (Twine) |
 | [results/](results/) | charts and numbers used by the website |
 
