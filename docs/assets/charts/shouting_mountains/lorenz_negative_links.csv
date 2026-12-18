@@ -1,0 +1,5 @@
+,population,subreddits,total,subreddits with >= 1,gini,top 0.1 % share,top 1 % share,top 10 % share,subreddits holding 50 %
+neg_out,out >= 1,2951,65118,2256,0.877,0.215,0.474,0.821,36
+out,out >= 1,2951,531262,2951,0.668,0.099,0.273,0.58,183
+neg_in,in >= 1,2859,65118,2332,0.828,0.089,0.335,0.744,82
+in,in >= 1,2859,531262,2859,0.736,0.075,0.288,0.65,120
