@@ -128,7 +128,7 @@ index
 
 
 :: MountainsR1 {"position":"1150,25","size":"100,100"}
-<<reveal "assets/charts/shouting_mountains/lorenz_negativity_links.html" "Lorenz curve of negativity links" "The top 1% produce [Y]% of all negativity links." "MountainsQ2" "Next question" "Lorenz curve: how concentrated the negativity links are. [method and exact numbers]">>
+<<reveal "assets/charts/shouting_mountains/lorenz_angry_links.html" "Lorenz curve of negativity links" "The top 1% produce [Y]% of all negativity links." "MountainsQ2" "Next question" "Lorenz curve: how concentrated the negativity links are. [method and exact numbers]">>
 
 
 :: MountainsR2 {"position":"150,150","size":"100,100"}

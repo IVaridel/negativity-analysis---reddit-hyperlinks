@@ -20,7 +20,7 @@ The story is written in **Twine 2** with the **SugarCube 2** story format (prepa
 ## Open it in Twine
 
 1. Open <https://twinery.org/> and launch Twine.
-2. In the library, click **Import** and select `dorada-the-explorer.twee`.
+2. In the library, click **Import** and select `index.twee`.
 3. Open the imported story and check that its story format is **SugarCube 2** (Story → Details).
 4. Edit the story in Twine.
 
@@ -138,7 +138,7 @@ If the pins look shifted, set `setup.mapRatio` to the width divided by the heigh
 1. In Twine: **Build → Publish to File**. Rename the file to `index.html`.
 2. Build this folder structure in the repository:
    ```
-   website/
+   docs/
      story/
      assets/
        images/
@@ -146,7 +146,7 @@ If the pins look shifted, set `setup.mapRatio` to the width divided by the heigh
    ```
 3. In the repository: **Settings → Pages → Build and deployment → Deploy from a branch**, then choose the main branch and the `/docs` folder.
 4. After a few minutes the site is online. Add an empty file named `.nojekyll` inside `docs/`.
-5. Also keep the editable source in the repository: in Twine, **Build → Export As Twee**, saved as `story/dorada-the-explorer.twee`.
+5. Also keep the editable source in the repository: in Twine, **Build → Export As Twee**, saved as `story/index.twee`.
 
 GitHub Pages is case-sensitive: `dorADA_jumping.png` and `doradA_jumping.png` are two different files.
 

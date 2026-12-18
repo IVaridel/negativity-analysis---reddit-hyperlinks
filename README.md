@@ -1,6 +1,6 @@
 # How negativity spreads between Reddit communities
 
-Data story: *Dorada the Explorer* ([website/](website/))
+Data story: *Dorada the Explorer* ([docs/](docs/))
 
 ## Abstract
 
@@ -57,7 +57,7 @@ Main results:
 | [src/scripts/network_viz.py](src/scripts/network_viz.py), [network_viz.ipynb](src/scripts/network_viz.ipynb) | 2-D network figures (`results/figures/network/`) |
 | [src/scripts/main.ipynb](src/scripts/main.ipynb) | the P2 exploration |
 | [Nico part/](Nico%20part/) | clustering of the subreddit embeddings (`subreddit_clusters_k25.csv`) |
-| [website/](website/) | the data story *Dorada the Explorer* (Twine) |
+| [docs/](docs/) | the data story *Dorada the Explorer* (Twine) |
 | [results/](results/) | charts and numbers used by the website |
 
 ## How to run
